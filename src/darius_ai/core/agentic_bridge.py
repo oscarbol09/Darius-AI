@@ -1,8 +1,9 @@
 """
 agentic_bridge.py — Motor de Automatización Autónoma y CLI Bridge para DARIUS AI
 ===============================================================================
-Permite a Darius interactuar directamente con herramientas del sistema operativo Windows
-y utilidades de desarrollo (PowerShell, GitHub CLI 'gh', Git, diagnósticos de red).
+Permite a Darius interactuar directamente con herramientas del sistema operativo
+(PowerShell y cmd en Windows; sh y psutil en macOS y Linux) y utilidades de desarrollo
+(GitHub CLI 'gh', Git, diagnósticos de red).
 
 Soporta:
   1. Ejecución hermética y segura de comandos con timeouts y limitación de salida.
@@ -19,7 +20,10 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 from typing import Any
+
+from src.darius_ai.host.runner import run_command
 
 log = logging.getLogger("DARIUS.AgenticBridge")
 
@@ -126,6 +130,15 @@ DESTRUCTIVE_KEYWORDS = {
     "attrib",
 }
 
+_MIB = 1024 * 1024
+_GIB = 1024 * _MIB
+
+
+def _is_windows() -> bool:
+    # Función y no constante para que los tests puedan ejercitar cada rama desde cualquier sistema.
+    return sys.platform == "win32"
+
+
 _SHELL_CHAIN_RE = re.compile(r"[;|&`]|>>?|\$\(")
 _GH_API_MUTATION_RE = re.compile(
     r"\bapi\b.*\s(?:-X|--method|-f|-F|--raw-field|--field|--input)\b",
@@ -170,22 +183,31 @@ class AgenticBridge:
 
     def __init__(self):
         self._windir = os.environ.get("SYSTEMROOT", "C:\\Windows")
-        self._powershell = os.path.join(self._windir, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
         self._cmd = os.path.join(self._windir, "System32", "cmd.exe")
         self._gh_path = shutil.which("gh") or shutil.which("gh.exe")
         self._git_path = shutil.which("git") or shutil.which("git.exe")
+
+    def _find_powershell(self) -> str | None:
+        if _is_windows():
+            path = os.path.join(self._windir, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+            return path if os.path.exists(path) else None
+        # PowerShell 7 existe para macOS y Linux, pero solo si el usuario lo instaló.
+        return shutil.which("pwsh")
 
     def execute_powershell(self, command: str, timeout: int = 8) -> tuple[bool, str]:
         """
         Ejecuta un script o comando en PowerShell de forma no interactiva y segura.
         Retorna (éxito: bool, salida_o_error: str).
         """
-        if not os.path.exists(self._powershell):
-            return False, "PowerShell no está disponible en la ruta estándar del sistema."
+        powershell = self._find_powershell()
+        if powershell is None:
+            if _is_windows():
+                return False, "PowerShell no está disponible en la ruta estándar del sistema."
+            return False, "PowerShell no está instalado (comando 'pwsh'); instale PowerShell 7 para usarlo."
 
         try:
             res = subprocess.run(  # noqa: S603
-                [self._powershell, "-NoProfile", "-NonInteractive", "-Command", command],
+                [powershell, "-NoProfile", "-NonInteractive", "-Command", command],
                 capture_output=True,
                 text=True,
                 timeout=timeout,
@@ -205,10 +227,11 @@ class AgenticBridge:
             return False, str(exc)
 
     def execute_cmd(self, command: str, timeout: int = 8) -> tuple[bool, str]:
-        """Ejecuta un comando en CMD de Windows."""
+        """Ejecuta un comando en el shell del sistema: cmd en Windows, sh en macOS y Linux."""
+        argv = [self._cmd, "/c", command] if _is_windows() else ["/bin/sh", "-c", command]
         try:
             res = subprocess.run(  # noqa: S603
-                [self._cmd, "/c", command],
+                argv,
                 capture_output=True,
                 text=True,
                 timeout=timeout,
@@ -299,11 +322,19 @@ class AgenticBridge:
             return False, str(exc)
 
     def flush_dns(self) -> tuple[bool, str]:
-        """Limpia y vacía la caché de resolución DNS de Windows."""
-        return self.execute_cmd("ipconfig /flushdns")
+        """Limpia y vacía la caché de resolución DNS del sistema."""
+        if _is_windows():
+            return self.execute_cmd("ipconfig /flushdns")
+        argv = ["dscacheutil", "-flushcache"] if sys.platform == "darwin" else ["resolvectl", "flush-caches"]
+        res = run_command(argv, timeout=8)
+        if res.ok:
+            return True, "Caché DNS vaciada."
+        return False, (res.stderr or res.stdout or f"Error {res.returncode} al ejecutar {argv[0]}")[:MAX_OUTPUT_CHARS]
 
     def get_top_processes(self, count: int = 5) -> tuple[bool, str]:
-        """Consulta los procesos que más memoria RAM están consumiendo en Windows."""
+        """Consulta los procesos que más memoria RAM están consumiendo."""
+        if not _is_windows():
+            return self._top_processes_psutil(count)
         ps_cmd = (
             f"Get-Process | Sort-Object WorkingSet64 -Descending | "
             f"Select-Object -First {count} ProcessName, @{{N='RAM_MB';E={{[math]::Round($_.WorkingSet64/1MB,1)}}}} | "
@@ -311,8 +342,42 @@ class AgenticBridge:
         )
         return self.execute_powershell(ps_cmd)
 
+    @staticmethod
+    def _top_processes_psutil(count: int) -> tuple[bool, str]:
+        try:
+            import psutil
+
+            usage: list[tuple[str, int]] = []
+            for proc in psutil.process_iter(["name", "memory_info"]):
+                memory = proc.info.get("memory_info")
+                # Los procesos de otros usuarios pueden ocultar su memoria.
+                if memory is not None:
+                    usage.append((proc.info.get("name") or "?", memory.rss))
+            usage.sort(key=lambda item: item[1], reverse=True)
+            rows = [f"{name:<30} {rss / _MIB:8.1f}" for name, rss in usage[: max(1, count)]]
+            return True, "\n".join([f"{'ProcessName':<30} {'RAM_MB':>8}", *rows])
+        except Exception as exc:
+            return False, str(exc)
+
+    @staticmethod
+    def _system_summary_psutil() -> tuple[bool, str]:
+        try:
+            import psutil
+
+            memory = psutil.virtual_memory()
+            root = os.path.abspath(os.sep)
+            disk = psutil.disk_usage(root)
+            return True, (
+                f"RAM: {memory.available / _MIB:.1f} MB libres de {memory.total / _MIB:.1f} MB | "
+                f"Disco {root}: {disk.free / _GIB:.1f} GB libres"
+            )
+        except Exception as exc:
+            return False, str(exc)
+
     def get_system_summary(self) -> tuple[bool, str]:
-        """Obtiene un diagnóstico rápido de CPU, RAM libre y espacio en disco."""
+        """Obtiene un diagnóstico rápido de RAM libre y espacio en disco."""
+        if not _is_windows():
+            return self._system_summary_psutil()
         ps_cmd = (
             "$os = Get-CimInstance Win32_OperatingSystem; "
             "$freeRam = [math]::Round($os.FreePhysicalMemory / 1024, 1); "
