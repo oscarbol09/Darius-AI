@@ -2,11 +2,12 @@
 test_tts_worker.py — Tests Unitarios para el Worker Multi-Engine de TTS
 ======================================================================
 Valida la cola asíncrona, encolado, cancelación, flags de estado (is_speaking)
-y degradación elegante entre motores (ElevenLabs -> Edge -> SAPI).
+y degradación elegante entre motores (ElevenLabs -> Edge -> voz local del sistema).
 """
 
 from unittest.mock import MagicMock, patch
 
+from src.darius_ai.audio import tts_worker
 from src.darius_ai.audio.tts_worker import TTSWorker
 
 
@@ -74,11 +75,15 @@ def test_worker_loop_execution_with_sapi_mock():
     mock_sapi.Speak.side_effect = lambda *_a, **_kw: spoken.set()
 
     with (
-        patch("pythoncom.CoInitialize", create=True),
-        patch("pythoncom.CoUninitialize", create=True),
+        patch.object(tts_worker, "_is_windows", return_value=True),
         patch.dict(
             "sys.modules",
-            {"win32api": MagicMock(), "win32com": mock_win32com, "win32com.client": mock_win32com.client},
+            {
+                "pythoncom": MagicMock(),
+                "win32api": MagicMock(),
+                "win32com": mock_win32com,
+                "win32com.client": mock_win32com.client,
+            },
         ),
         patch.object(type(cfg), "tts_engine", new=property(lambda self: "sapi")),
         patch.object(type(cfg), "speaking_tail_secs", new=property(lambda self: 0.0)),
