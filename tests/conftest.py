@@ -23,13 +23,14 @@ if _PROJECT_ROOT not in sys.path:
 def _stub_sounddevice_if_portaudio_is_missing() -> None:
     """Let audio tests run on machines without the PortAudio system library.
 
-    Headless containers and fresh Linux installs lack libportaudio2, and
-    sounddevice then fails at import time. The tests only patch playback, so a
-    no-op module is enough. CI installs the real library and never takes this path.
+    Headless containers and fresh Linux installs lack libportaudio2 (OSError),
+    and CI runners have the library but no audio server, so PortAudio fails to
+    initialize (PortAudioError). Either way sounddevice fails at import time.
+    The tests only patch playback, so a no-op module is enough.
     """
     try:
         import sounddevice  # noqa: F401
-    except OSError:
+    except Exception:
         stub = types.ModuleType("sounddevice")
         stub.play = lambda *a, **k: None
         stub.stop = lambda *a, **k: None

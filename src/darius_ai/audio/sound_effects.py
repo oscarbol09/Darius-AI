@@ -30,7 +30,7 @@ try:
     import sounddevice
 
     _SOUNDDEVICE_AVAILABLE = True
-except (ImportError, OSError):  # OSError: PortAudio shared library not installed
+except Exception:  # also PortAudioError: no audio server
     sounddevice = None  # type: ignore
     _SOUNDDEVICE_AVAILABLE = False
 

@@ -61,7 +61,7 @@ def resolve_input_device_index(spec: str) -> int:
     spec = spec.strip()
     try:
         import sounddevice as sd
-    except (ImportError, OSError):
+    except Exception:  # also PortAudioError: no audio server
         return 0
 
     if spec.isdigit():
@@ -116,7 +116,7 @@ def auto_select_best_mic(
     """
     try:
         import sounddevice as sd
-    except (ImportError, OSError):
+    except Exception:  # also PortAudioError: no audio server
         log.warning("sounddevice no disponible para auto-selección de micrófono.")
         return None
 
@@ -218,7 +218,7 @@ class AcousticDoubleClapDetector:
     def _listen_loop(self):
         try:
             import sounddevice as sd
-        except (ImportError, OSError):
+        except Exception:  # also PortAudioError: no audio server
             log.warning("sounddevice no disponible. Detección de aplausos desactivada.")
             self._running = False
             return
