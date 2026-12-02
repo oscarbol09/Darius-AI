@@ -9,7 +9,6 @@ Mecanismo central de parada de emergencia y contención perimetral de Darius AI.
 
 from __future__ import annotations
 
-import ctypes
 import logging
 import sqlite3
 import threading
@@ -17,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from src.darius_ai.core.config_loader import get_user_data_dir
+from src.darius_ai.host.registry import get_host
 
 log = logging.getLogger("DARIUS.Lockdown")
 
@@ -109,7 +109,7 @@ class DariusLockdownEngine:
         Nivel 2: Código Rojo.
         1. Ejecuta Silencio Táctico para contención acústica.
         2. Realiza checkpoints atómicos WAL (TRUNCATE) en bases de datos del planificador y aprobaciones.
-        3. Bloquea la estación de trabajo Windows mediante user32.LockWorkStation (si está habilitado).
+        3. Bloquea la sesión del sistema operativo a través del host (si está habilitado).
         """
         # Paso 1: Silencio táctico inmediato
         self.trigger_tactical_silence()
@@ -118,18 +118,17 @@ class DariusLockdownEngine:
         self._checkpoint_database(self.scheduler_db_path)
         self._checkpoint_database(self.approval_db_path)
 
-        # Paso 3: Bloqueo de sesión Windows si fue solicitado
+        # Paso 3: bloqueo de sesión si fue solicitado. Si el sistema no puede bloquear, el
+        # protocolo sigue siendo válido: el silencio y el checkpoint ya se aplicaron.
         workstation_locked = False
         if lock_workstation:
             try:
-                windll = getattr(ctypes, "windll", None)
-                if windll and hasattr(windll, "user32") and hasattr(windll.user32, "LockWorkStation"):
-                    windll.user32.LockWorkStation()
-                    workstation_locked = True
-                else:
-                    log.debug("[Lockdown] user32.LockWorkStation no disponible o entorno simulado.")
+                result = get_host().lock_screen()
+                workstation_locked = result.ok
+                if not result.ok:
+                    log.warning(f"[Lockdown] No se pudo bloquear la sesión: {result.message}")
             except Exception as e:
-                log.warning(f"[Lockdown] Error al invocar LockWorkStation: {e}")
+                log.warning(f"[Lockdown] Error al bloquear la sesión: {e}")
 
         status_workstation = "estación de trabajo bloqueada" if workstation_locked else "estación protegida"
         return (

@@ -2,7 +2,7 @@
 test_darius_lockdown.py — Pruebas unitarias para Darius Emergency Lockdown Engine
 =================================================================================
 Valida el Protocolo de Silencio Táctico (<15 ms), parada de medios, purga de cola TTS,
-checkpoints atómicos WAL (TRUNCATE) en SQLite y bloqueo nativo Win32 LockWorkStation.
+checkpoints atómicos WAL (TRUNCATE) en SQLite y bloqueo de sesión a través del host.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 import time
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -20,6 +20,8 @@ from src.darius_ai.core.darius_lockdown import (
     get_darius_lockdown_engine,
     get_stark_lockdown_engine,
 )
+from src.darius_ai.host import registry
+from src.darius_ai.host.base import ActionResult, HostBackend
 
 
 class TestTacticalSilence:
@@ -90,9 +92,7 @@ class TestEmergencyLockdownWALCheckpoints:
             media_controller=MagicMock(),
         )
 
-        with patch("src.darius_ai.core.darius_lockdown.ctypes") as mock_ctypes:
-            mock_ctypes.windll.user32.LockWorkStation.return_value = 1
-            success, msg = engine.trigger_emergency_lockdown(lock_workstation=False)
+        success, msg = engine.trigger_emergency_lockdown(lock_workstation=False)
 
         assert success is True
         assert "Protocolo Código Rojo ejecutado" in msg
@@ -119,7 +119,7 @@ class TestEmergencyLockdownWALCheckpoints:
 
 
 class TestEmergencyLockdownWorkstationLock:
-    """Pruebas del bloqueo nativo de estación Windows (user32.LockWorkStation)."""
+    """El bloqueo de sesión se pide al host; cada sistema lo implementa a su manera."""
 
     @pytest.fixture
     def engine(self, tmp_path: Path):
@@ -129,45 +129,45 @@ class TestEmergencyLockdownWorkstationLock:
             media_controller=MagicMock(),
         )
 
-    def test_lock_workstation_enabled(self, engine: DariusLockdownEngine):
-        with patch("src.darius_ai.core.darius_lockdown.ctypes") as mock_ctypes:
-            mock_user32 = MagicMock()
-            mock_ctypes.windll.user32 = mock_user32
+    @pytest.fixture
+    def host(self):
+        backend = MagicMock(spec=HostBackend)
+        backend.lock_screen.return_value = ActionResult(True)
+        registry.set_host(backend)
+        yield backend
+        registry.reset_host()
 
-            success, msg = engine.trigger_emergency_lockdown(lock_workstation=True)
+    def test_lock_workstation_enabled(self, engine: DariusLockdownEngine, host):
+        success, msg = engine.trigger_emergency_lockdown(lock_workstation=True)
 
-            assert success is True
-            assert "Protocolo Código Rojo ejecutado" in msg
-            mock_user32.LockWorkStation.assert_called_once()
+        assert success is True
+        assert "Protocolo Código Rojo ejecutado" in msg
+        assert "estación de trabajo bloqueada" in msg
+        host.lock_screen.assert_called_once_with()
 
-    def test_lock_workstation_disabled(self, engine: DariusLockdownEngine):
-        with patch("src.darius_ai.core.darius_lockdown.ctypes") as mock_ctypes:
-            mock_user32 = MagicMock()
-            mock_ctypes.windll.user32 = mock_user32
+    def test_lock_workstation_disabled(self, engine: DariusLockdownEngine, host):
+        success, msg = engine.trigger_emergency_lockdown(lock_workstation=False)
 
-            success, _msg = engine.trigger_emergency_lockdown(lock_workstation=False)
+        assert success is True
+        assert "estación protegida" in msg
+        host.lock_screen.assert_not_called()
 
-            assert success is True
-            mock_user32.LockWorkStation.assert_not_called()
+    def test_lock_workstation_unsupported_still_completes_the_protocol(self, engine: DariusLockdownEngine, host):
+        host.lock_screen.return_value = ActionResult(False, "no screen locker found")
 
-    def test_lock_workstation_non_windows_fallback(self, engine: DariusLockdownEngine):
-        with patch("src.darius_ai.core.darius_lockdown.ctypes") as mock_ctypes:
-            # Simular ctypes sin atributo windll (entorno Linux/macOS o CI)
-            del mock_ctypes.windll
+        success, msg = engine.trigger_emergency_lockdown(lock_workstation=True)
 
-            success, msg = engine.trigger_emergency_lockdown(lock_workstation=True)
-            assert success is True
-            assert "Protocolo Código Rojo ejecutado" in msg
+        assert success is True
+        assert "Protocolo Código Rojo ejecutado" in msg
+        assert "estación protegida" in msg
 
-    def test_lock_workstation_exception_handled(self, engine: DariusLockdownEngine):
-        with patch("src.darius_ai.core.darius_lockdown.ctypes") as mock_ctypes:
-            mock_user32 = MagicMock()
-            mock_user32.LockWorkStation.side_effect = OSError("Win32 error")
-            mock_ctypes.windll.user32 = mock_user32
+    def test_lock_workstation_exception_handled(self, engine: DariusLockdownEngine, host):
+        host.lock_screen.side_effect = OSError("session bus down")
 
-            success, msg = engine.trigger_emergency_lockdown(lock_workstation=True)
-            assert success is True
-            assert "Protocolo Código Rojo ejecutado" in msg
+        success, msg = engine.trigger_emergency_lockdown(lock_workstation=True)
+
+        assert success is True
+        assert "estación protegida" in msg
 
 
 class TestLockdownResilienceAndRegistration:
