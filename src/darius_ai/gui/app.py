@@ -203,12 +203,16 @@ except ImportError:
     PORCUPINE_AVAILABLE = False
 
 try:
+    if sys.platform != "win32":
+        # `keyboard` exige root en Linux y macOS: el modo "pulsar para hablar" queda desactivado
+        # y la escucha cae al modo por nombre hasta migrar el atajo global a pynput.
+        raise ImportError("global hotkeys are only supported on Windows for now")
     import keyboard
 
     KEYBOARD_AVAILABLE = True
-except ImportError:
+except ImportError as _keyboard_error:
     KEYBOARD_AVAILABLE = False
-    log.warning("'keyboard' no instalado — instala con: pip install keyboard")
+    log.warning(f"Atajo de teclado global no disponible ({_keyboard_error}); se usará el modo por nombre.")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
