@@ -8,7 +8,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from src.darius_ai.host._posix import PosixBackend
-from src.darius_ai.host.base import ActionResult, Capability, MediaKey
+from src.darius_ai.host.base import ActionResult, Capability, MediaKey, ScanProgress
 from src.darius_ai.host.runner import CommandRunner, run_command
 
 _LOCKERS: tuple[tuple[str, ...], ...] = (
@@ -159,7 +159,7 @@ class LinuxBackend(PosixBackend):
             return ActionResult(False, "empty launch command")
         return self._exec(argv, detach=True)
 
-    def installed_apps(self) -> dict[str, str]:
+    def installed_apps(self, progress: ScanProgress | None = None) -> dict[str, str]:
         apps: dict[str, str] = {}
         for directory in self._applications_dirs():
             try:

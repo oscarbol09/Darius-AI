@@ -12,7 +12,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from src.darius_ai.host._posix import PosixBackend
-from src.darius_ai.host.base import ActionResult, Capability, MediaKey
+from src.darius_ai.host.base import ActionResult, Capability, MediaKey, ScanProgress
 from src.darius_ai.host.runner import CommandRunner, run_command
 
 _SPEECH_TIMEOUT = 120.0
@@ -147,7 +147,7 @@ class MacBackend(PosixBackend):
         missing = self._require("open", "launching applications")
         return missing or self._exec(["open", "-a", target])
 
-    def installed_apps(self) -> dict[str, str]:
+    def installed_apps(self, progress: ScanProgress | None = None) -> dict[str, str]:
         directories = self._apps_dirs
         if directories is None:
             directories = [*_DEFAULT_APP_DIRS, Path.home() / "Applications"]
