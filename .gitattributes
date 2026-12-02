@@ -1,0 +1,14 @@
+# Normalize line endings so contributors on Windows, macOS and Linux
+# produce identical diffs. Text is stored as LF in the repository.
+* text=auto eol=lf
+
+# Windows-only scripts that must keep CRLF when checked out
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary assets
+*.png binary
+*.ico binary
+*.icns binary
+*.wav binary
+*.mp3 binary
