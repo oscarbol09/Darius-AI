@@ -178,8 +178,10 @@ class TestGuiV85NavigationAndModes:
         app.listen_mode = LISTEN_MODE_NAME
         app.set_status = MagicMock()
 
-        # Activar
-        app._on_voice_capsule_mic_toggle(True)
+        # Activar. La escucha real corre en un hilo aparte que sin micrófono termina y apaga
+        # is_listening de inmediato; aquí solo se prueba el manejador del botón.
+        with patch.object(DariusFinal, "_one_shot_mic_listen"):
+            app._on_voice_capsule_mic_toggle(True)
         assert app.is_listening is True
         app.set_status.assert_called_with("🎙 ESCUCHANDO…", "#00F0FF")
 
