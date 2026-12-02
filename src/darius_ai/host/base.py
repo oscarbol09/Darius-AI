@@ -9,7 +9,11 @@ read the returned ``ActionResult``; they never branch on ``sys.platform``.
 from __future__ import annotations
 
 import enum
+from collections.abc import Callable
 from dataclasses import dataclass
+
+# Called while scanning for applications as (items_seen, folder_name).
+ScanProgress = Callable[[int, str], None]
 
 
 class Capability(enum.Enum):
@@ -90,7 +94,7 @@ class HostBackend:
         """Launch a value previously returned by ``installed_apps``."""
         return self._unsupported("launch_app")
 
-    def installed_apps(self) -> dict[str, str]:
+    def installed_apps(self, progress: ScanProgress | None = None) -> dict[str, str]:
         """Map a lowercase application name to something ``launch_app`` accepts."""
         return {}
 
