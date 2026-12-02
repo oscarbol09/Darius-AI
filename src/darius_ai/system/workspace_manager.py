@@ -24,6 +24,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from src.darius_ai.host.registry import get_host
+
 log = logging.getLogger("DARIUS.Workspace")
 
 _BASE_DIR = Path(__file__).resolve().parent
@@ -456,12 +458,12 @@ def play_spotify_or_song(uri_or_url: str) -> None:
         log.warning(f"URI/URL de audio rechazada por esquema no permitido: {target}")
         return
 
-    if sys.platform == "win32":
-        try:
-            os.startfile(target)  # noqa: S606
-            return
-        except Exception as e:  # noqa: BLE001
-            log.warning(f"os.startfile falló para '{target}': {e}")
+    # El host abre el esquema spotify: con la app instalada (startfile, open o xdg-open);
+    # si no hay manejador registrado, el navegador sigue siendo una salida válida.
+    result = get_host().open_target(target)
+    if result.ok:
+        return
+    log.warning(f"No se pudo abrir '{target}' con la aplicación del sistema: {result.message}")
     webbrowser.open(target)
 
 

@@ -6,6 +6,8 @@ Valida la detección de monitores, snapping de ventanas y ejecución de rutinas 
 
 from unittest.mock import MagicMock, patch
 
+from src.darius_ai.host import registry
+from src.darius_ai.host.base import ActionResult, HostBackend
 from src.darius_ai.system.workspace_manager import (
     _check_and_update_cooldown,
     find_chrome_executable,
@@ -91,22 +93,37 @@ def test_play_spotify_or_song():
     # Vacío -> no-op
     play_spotify_or_song("")
 
-    # Con valor en Windows
-    with patch("os.startfile", create=True) as mock_startfile:
-        play_spotify_or_song("spotify:track:12345")
-        mock_startfile.assert_called_once_with("spotify:track:12345")
+    # La aplicación del sistema recibe el URI
+    host = MagicMock(spec=HostBackend)
+    host.open_target.return_value = ActionResult(True)
+    registry.set_host(host)
+    try:
+        with patch("webbrowser.open") as mock_browser:
+            play_spotify_or_song("spotify:track:12345")
+        host.open_target.assert_called_once_with("spotify:track:12345")
+        mock_browser.assert_not_called()
+
+        # Sin manejador registrado, cae al navegador
+        host.open_target.return_value = ActionResult(False, "no handler")
+        with patch("webbrowser.open") as mock_browser:
+            play_spotify_or_song("https://open.spotify.com/track/1")
+        mock_browser.assert_called_once_with("https://open.spotify.com/track/1")
+    finally:
+        registry.reset_host()
 
 
 def test_play_spotify_or_song_disallowed_scheme():
     """URIs o archivos con esquemas no permitidos deben ser rechazados."""
-    with (
-        patch("os.startfile", create=True) as mock_startfile,
-        patch("webbrowser.open") as mock_browser,
-    ):
-        play_spotify_or_song("file:///C:/malicious.bat")
-        play_spotify_or_song("C:\\malicious.exe")
-        mock_startfile.assert_not_called()
+    host = MagicMock(spec=HostBackend)
+    registry.set_host(host)
+    try:
+        with patch("webbrowser.open") as mock_browser:
+            play_spotify_or_song("file:///C:/malicious.bat")
+            play_spotify_or_song("C:\\malicious.exe")
+        host.open_target.assert_not_called()
         mock_browser.assert_not_called()
+    finally:
+        registry.reset_host()
 
 
 def test_check_and_update_cooldown():
