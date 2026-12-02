@@ -25,9 +25,10 @@ sounddevice>=0.5.0
 soundfile>=0.12.1
 
 # -- Integración con APIs de Windows y Hardware --------------------------------
-pywin32>=306
-comtypes>=1.2.0
-pycaw>=20181226
+# Los paquetes marcados con sys_platform == 'win32' solo se instalan en Windows.
+pywin32>=306; sys_platform == 'win32'
+comtypes>=1.2.0; sys_platform == 'win32'
+pycaw>=20181226; sys_platform == 'win32'
 keyboard>=0.13.5
 psutil>=5.9.0
 
