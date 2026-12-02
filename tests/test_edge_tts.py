@@ -27,6 +27,7 @@ def test_edge_tts_init_custom():
     assert tts.volume == 80
 
 
+@pytest.mark.windows
 def test_play_audio_file_win32_success():
     with patch("sys.platform", "win32"), patch("ctypes.windll.winmm.mciSendStringW", return_value=0) as mock_mci:
         res = _play_audio_file("C:/fake/audio.mp3")
@@ -34,6 +35,7 @@ def test_play_audio_file_win32_success():
         assert mock_mci.call_count >= 3  # open, play wait, close
 
 
+@pytest.mark.windows
 def test_play_audio_file_fallback_failure():
     with (
         patch("sys.platform", "win32"),
