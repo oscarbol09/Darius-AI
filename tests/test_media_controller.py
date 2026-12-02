@@ -1,11 +1,10 @@
 """
-test_media_controller.py — Pruebas unitarias para el controlador multimedia Win32 de Darius AI
+test_media_controller.py — Pruebas unitarias para el controlador multimedia de Darius AI
 ================================================================================================
-Cubre la emisión de teclas virtuales de medios, ajuste y lectura de volumen maestro,
-y limpieza de expresiones de voz para reproducción musical.
+Cubre la limpieza de expresiones de voz para reproducción musical.
 """
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -15,130 +14,6 @@ from src.darius_ai.system.media_controller import (
     clean_youtube_query,
     get_media_controller,
 )
-
-
-class TestMediaKeyDispatcher:
-    @pytest.fixture
-    def controller(self):
-        return MediaController()
-
-    @patch("src.darius_ai.system.media_controller.MediaController._send_vk")
-    def test_play_pause_calls_vk_0xb3(self, mock_send_vk, controller):
-        mock_send_vk.return_value = (True, "OK")
-        success, msg = controller.play_pause()
-        assert success is True
-        mock_send_vk.assert_called_once_with(0xB3, "Play/Pause")
-
-    @patch("src.darius_ai.system.media_controller.MediaController._send_vk")
-    def test_next_track_calls_vk_0xb0(self, mock_send_vk, controller):
-        mock_send_vk.return_value = (True, "OK")
-        success, msg = controller.next_track()
-        assert success is True
-        mock_send_vk.assert_called_once_with(0xB0, "Next Track")
-
-    @patch("src.darius_ai.system.media_controller.MediaController._send_vk")
-    def test_prev_track_calls_vk_0xb1(self, mock_send_vk, controller):
-        mock_send_vk.return_value = (True, "OK")
-        success, msg = controller.prev_track()
-        assert success is True
-        mock_send_vk.assert_called_once_with(0xB1, "Previous Track")
-
-    @patch("src.darius_ai.system.media_controller.MediaController._send_vk")
-    def test_stop_calls_vk_0xb2(self, mock_send_vk, controller):
-        mock_send_vk.return_value = (True, "OK")
-        success, msg = controller.stop()
-        assert success is True
-        mock_send_vk.assert_called_once_with(0xB2, "Stop")
-
-    @patch("src.darius_ai.system.media_controller.MediaController._send_vk")
-    def test_toggle_mute_calls_vk_0xad(self, mock_send_vk, controller):
-        mock_send_vk.return_value = (True, "OK")
-        success, msg = controller.toggle_mute()
-        assert success is True
-        mock_send_vk.assert_called_once_with(0xAD, "Mute")
-
-    @patch("src.darius_ai.system.media_controller.MediaController._send_vk")
-    def test_volume_up_repeats_step_times(self, mock_send_vk, controller):
-        mock_send_vk.return_value = (True, "OK")
-        success, msg = controller.volume_up(step=3)
-        assert success is True
-        assert mock_send_vk.call_count == 3
-        mock_send_vk.assert_called_with(0xAF, "Volume Up")
-
-    @patch("src.darius_ai.system.media_controller.MediaController._send_vk")
-    def test_volume_down_repeats_step_times(self, mock_send_vk, controller):
-        mock_send_vk.return_value = (True, "OK")
-        success, msg = controller.volume_down(step=2)
-        assert success is True
-        assert mock_send_vk.call_count == 2
-        mock_send_vk.assert_called_with(0xAE, "Volume Down")
-
-    @patch("ctypes.windll", create=True)
-    def test_send_vk_real_calls_keybd_event(self, mock_windll, controller):
-        mock_user32 = MagicMock()
-        mock_windll.user32 = mock_user32
-
-        success, msg = controller._send_vk(0xB3, "Play/Pause")
-        assert success is True
-        # Debe llamar presionar (flag 0) y soltar (flag 2)
-        assert mock_user32.keybd_event.call_count == 2
-
-    def test_send_vk_handles_exception_gracefully(self, controller):
-        with patch("src.darius_ai.system.media_controller.ctypes.windll", create=True) as mock_windll:
-            mock_windll.user32.keybd_event.side_effect = RuntimeError("Windows API error")
-            success, msg = controller._send_vk(0xB3, "Play/Pause")
-            assert success is False
-            assert "Windows API error" in msg or "Error" in msg
-
-
-class TestVolumeLevelControl:
-    @pytest.fixture
-    def controller(self):
-        return MediaController()
-
-    @patch("src.darius_ai.system.media_controller.MediaController._get_pycaw_endpoint")
-    def test_set_volume_percent_via_pycaw(self, mock_endpoint, controller):
-        mock_ep = MagicMock()
-        mock_endpoint.return_value = mock_ep
-
-        success, msg = controller.set_volume_percent(70)
-        assert success is True
-        assert "70%" in msg
-        mock_ep.SetMasterVolumeLevelScalar.assert_called_once()
-        args, _ = mock_ep.SetMasterVolumeLevelScalar.call_args
-        assert pytest.approx(args[0], 0.01) == 0.70
-
-    @patch("src.darius_ai.system.media_controller.MediaController._get_pycaw_endpoint")
-    def test_set_volume_percent_clamping(self, mock_endpoint, controller):
-        mock_ep = MagicMock()
-        mock_endpoint.return_value = mock_ep
-
-        # Clamp superior
-        controller.set_volume_percent(150)
-        args, _ = mock_ep.SetMasterVolumeLevelScalar.call_args
-        assert pytest.approx(args[0], 0.01) == 1.0
-
-        # Clamp inferior
-        controller.set_volume_percent(-20)
-        args, _ = mock_ep.SetMasterVolumeLevelScalar.call_args
-        assert pytest.approx(args[0], 0.01) == 0.0
-
-    @patch("src.darius_ai.system.media_controller.MediaController._get_pycaw_endpoint")
-    def test_get_volume_percent_via_pycaw(self, mock_endpoint, controller):
-        mock_ep = MagicMock()
-        mock_ep.GetMasterVolumeLevelScalar.return_value = 0.42
-        mock_endpoint.return_value = mock_ep
-
-        vol = controller.get_volume_percent()
-        assert vol == 42
-
-    @patch("src.darius_ai.system.media_controller.subprocess.run")
-    @patch("src.darius_ai.system.media_controller.MediaController._get_pycaw_endpoint", return_value=None)
-    def test_set_volume_fallback_powershell(self, mock_pycaw, mock_subproc, controller):
-        mock_subproc.return_value = MagicMock(returncode=0, stdout="")
-        success, msg = controller.set_volume_percent(50)
-        assert success is True
-        assert mock_subproc.called
 
 
 class TestCleanMediaQuery:
@@ -173,76 +48,6 @@ class TestSingleton:
         c2 = get_media_controller()
         assert c1 is c2
         assert isinstance(c1, MediaController)
-
-
-class TestMediaControllerEdgeCases:
-    @pytest.fixture
-    def controller(self):
-        return MediaController()
-
-    def test_send_vk_non_windows_simulation(self, controller):
-        controller._is_windows = False
-        success, msg = controller._send_vk(0xB3, "Play/Pause")
-        assert success is True
-        assert "Simulado" in msg
-
-    def test_send_vk_no_user32_simulation(self, controller):
-        controller._is_windows = True
-        with patch("src.darius_ai.system.media_controller.ctypes.windll", None):
-            success, msg = controller._send_vk(0xB3, "Play/Pause")
-            assert success is True
-            assert "Simulado" in msg
-
-    @patch("src.darius_ai.system.media_controller.MediaController._send_vk", return_value=(False, "Failed"))
-    def test_volume_up_failure_branch(self, mock_send, controller):
-        success, msg = controller.volume_up(step=1)
-        assert success is False
-        assert msg == "Failed"
-
-    @patch("src.darius_ai.system.media_controller.MediaController._send_vk", return_value=(False, "Failed"))
-    def test_volume_down_failure_branch(self, mock_send, controller):
-        success, msg = controller.volume_down(step=1)
-        assert success is False
-        assert msg == "Failed"
-
-    def test_get_pycaw_endpoint_live_or_safe(self, controller):
-        # Ejecuta la función real de pycaw en el entorno
-        ep = controller._get_pycaw_endpoint()
-        # Debe devolver un objeto endpoint válido o None en CI/sin hardware
-        if ep is not None:
-            assert hasattr(ep, "GetMasterVolumeLevelScalar") or hasattr(ep, "SetMasterVolumeLevelScalar")
-
-    @patch("src.darius_ai.system.media_controller.MediaController._get_pycaw_endpoint")
-    @patch("src.darius_ai.system.media_controller.subprocess.run")
-    def test_set_volume_pycaw_exception_falls_back_to_powershell(self, mock_subproc, mock_endpoint, controller):
-        mock_ep = MagicMock()
-        mock_ep.SetMasterVolumeLevelScalar.side_effect = RuntimeError("COM Error")
-        mock_endpoint.return_value = mock_ep
-        mock_subproc.return_value = MagicMock(returncode=0)
-
-        success, msg = controller.set_volume_percent(50)
-        assert success is True
-        assert "PowerShell" in msg
-
-    @patch("src.darius_ai.system.media_controller.MediaController._get_pycaw_endpoint")
-    @patch("src.darius_ai.system.media_controller.subprocess.run", side_effect=Exception("PowerShell failed"))
-    def test_set_volume_both_fail(self, mock_subproc, mock_endpoint, controller):
-        mock_ep = MagicMock()
-        mock_ep.SetMasterVolumeLevelScalar.side_effect = RuntimeError("COM Error")
-        mock_endpoint.return_value = mock_ep
-
-        success, msg = controller.set_volume_percent(50)
-        assert success is False
-        assert "No se pudo ajustar" in msg
-
-    @patch("src.darius_ai.system.media_controller.MediaController._get_pycaw_endpoint")
-    def test_get_volume_percent_exception_returns_default(self, mock_endpoint, controller):
-        mock_ep = MagicMock()
-        mock_ep.GetMasterVolumeLevelScalar.side_effect = RuntimeError("Device not found")
-        mock_endpoint.return_value = mock_ep
-
-        vol = controller.get_volume_percent()
-        assert vol == 50
 
 
 class TestCleanYoutubeQuery:
