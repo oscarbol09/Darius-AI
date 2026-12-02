@@ -123,7 +123,7 @@ def _launch(app: _App) -> bool:
     if sys.platform == "darwin":
         if app.mac_uri:
             return host.open_target(app.mac_uri).ok
-        return bool(app.mac) and host.launch_app(app.mac).ok
+        return app.mac is not None and host.launch_app(app.mac).ok
     for binary in app.linux:
         if _which(binary):
             return host.launch_app(binary).ok
