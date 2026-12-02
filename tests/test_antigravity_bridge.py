@@ -7,6 +7,8 @@ y formateo con persona butler de Darius.
 """
 
 import asyncio
+import sys
+import types
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from src.darius_ai.core.antigravity_bridge import (
@@ -17,11 +19,14 @@ from src.darius_ai.core.antigravity_bridge import (
 
 
 class TestAntigravityAgentBridgeUnit:
-    def test_bridge_init_and_availability(self):
+    def test_bridge_init_and_availability(self, monkeypatch):
         bridge = AntigravityAgentBridge()
         assert bridge is not None
-        # google-antigravity fue instalado en el entorno, debe estar disponible
+        # google-antigravity es opcional: la disponibilidad sigue a su presencia, no al entorno.
+        monkeypatch.setitem(sys.modules, "google.antigravity", types.ModuleType("google.antigravity"))
         assert bridge.is_available() is True
+        monkeypatch.setitem(sys.modules, "google.antigravity", None)
+        assert bridge.is_available() is False
 
     def test_singleton_getter(self):
         b1 = get_antigravity_bridge()
