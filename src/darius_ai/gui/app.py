@@ -33,7 +33,6 @@ import time
 import urllib.parse
 import urllib.request
 import webbrowser
-import winreg
 from difflib import get_close_matches
 from pathlib import Path
 
@@ -42,17 +41,11 @@ import numpy as np
 import speech_recognition as sr
 
 try:
-    import win32api
     import win32com.client
-    import win32event
-    import winerror
 
     WIN32_AVAILABLE = True
 except ImportError:
-    win32api = None
     win32com = None
-    win32event = None
-    winerror = None
     WIN32_AVAILABLE = False
 from dotenv import load_dotenv
 
@@ -71,6 +64,7 @@ from src.darius_ai.gui import gui_theme as theme
 from src.darius_ai.gui.cyber_sidebar import DEFAULT_SIDEBAR_WIDTH, CyberSidebar
 from src.darius_ai.gui.cyber_top_bar import CyberTopBar
 from src.darius_ai.gui.floating_voice_capsule import FloatingVoiceCapsule
+from src.darius_ai.host.registry import get_host
 from src.darius_ai.system.windows_commands import (
     resolve_action as wincmd_resolve_action,
 )
@@ -96,20 +90,16 @@ from src.darius_ai.core.config_loader import cfg, get_user_data_dir  # noqa: E40
 #  INSTANCIA ÚNICA
 # ─────────────────────────────────────────────────────────────────────────────
 
-_MUTEX_NAME = "Global\\DariusAI_SingleInstance"
-_mutex_handle = None
+_SINGLE_INSTANCE_NAME = "DariusAI_SingleInstance"
 
 
 def _acquire_single_instance_mutex() -> None:
-    """Adquiere el mutex global de instancia única solo al arrancar la aplicación interactiva."""
-    global _mutex_handle
-    if WIN32_AVAILABLE and win32event is not None and win32api is not None and winerror is not None:
-        _mutex_handle = win32event.CreateMutex(None, False, _MUTEX_NAME)
-        if win32api.GetLastError() == winerror.ERROR_ALREADY_EXISTS:
-            import tkinter.messagebox as mb
+    """Garantiza una sola copia en ejecución (mutex en Windows, bloqueo de archivo en macOS/Linux)."""
+    if not get_host().acquire_single_instance(_SINGLE_INSTANCE_NAME):
+        import tkinter.messagebox as mb
 
-            mb.showerror("DARIUS AI", "Ya hay una instancia de Darius en ejecución.")
-            sys.exit(0)
+        mb.showerror("DARIUS AI", "Ya hay una instancia de Darius en ejecución.")
+        sys.exit(0)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1564,59 +1554,10 @@ class DariusFinal(ctk.CTk):
         self._scan_applications()
 
     def _scan_applications(self):
-        apps: dict[str, str] = {
-            "calculadora": "calc",
-            "bloc de notas": "notepad",
-            "explorador": "explorer",
-            "paint": "mspaint",
-            "task manager": "taskmgr",
-            "panel de control": "control",
-        }
-        reg_paths = [
-            (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
-            (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
-            (winreg.HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
-        ]
-        for hive, path in reg_paths:
-            try:
-                key = winreg.OpenKey(hive, path)
-                count = winreg.QueryInfoKey(key)[0]
-                for i in range(count):
-                    try:
-                        sk = winreg.OpenKey(key, winreg.EnumKey(key, i))
-                        try:
-                            name, _ = winreg.QueryValueEx(sk, "DisplayName")
-                            exe, _ = winreg.QueryValueEx(sk, "InstallLocation")
-                            if name and exe:
-                                apps[name.lower().strip()] = exe.strip()
-                        except FileNotFoundError:
-                            pass
-                        finally:
-                            sk.Close()
-                    except OSError:
-                        continue
-                key.Close()
-            except OSError:
-                continue
         self.set_status("ESCANEANDO APLICACIONES...", "#FBBF24")
-        scanned_dirs = []
-        for folder in [
-            Path(os.environ.get("PROGRAMFILES", r"C:\Program Files")),
-            Path(os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")),
-            Path(os.environ.get("LOCALAPPDATA", "")) / "Programs",
-        ]:
-            if not folder.exists():
-                continue
-            scanned_dirs.append(folder)
-            try:
-                for i, exe in enumerate(folder.rglob("*.exe")):
-                    if i % 100 == 0 and i > 0:
-                        self.set_status(f"ESCANEANDO: {i} EXES EN {folder.name}...", "#FBBF24")
-                    stem = exe.stem.lower().replace("-", " ").replace("_", " ")
-                    if stem not in apps:
-                        apps[stem] = str(exe)
-            except PermissionError:
-                continue
+        apps = get_host().installed_apps(
+            progress=lambda count, folder: self.set_status(f"ESCANEANDO: {count} EXES EN {folder}...", "#FBBF24")
+        )
         self.installed_apps = apps
         log.info(f"Apps detectadas: {len(apps)}")
         try:
@@ -2642,14 +2583,13 @@ class DariusFinal(ctk.CTk):
             return
         path = self.find_app(app_name)
         if path:
-            try:
-                os.startfile(path)  # noqa: S606
+            result = get_host().launch_app(path)
+            if result.ok:
                 self.talk(f"Abriendo {app_name}.")
                 return
-            except Exception as e:
-                log.error(f"Error al abrir '{app_name}': {e}")
-                self.talk(f"Encontré {app_name} pero no pude ejecutarlo.")
-                return
+            log.error(f"Error al abrir '{app_name}': {result.message}")
+            self.talk(f"Encontré {app_name} pero no pude ejecutarlo.")
+            return
         self.talk(f"No encontré {app_name}. Verifica el nombre o dame más detalles.")
 
     # =========================================================================
@@ -2740,7 +2680,7 @@ class DariusFinal(ctk.CTk):
         with contextlib.suppress(Exception):
             self.destroy()
         with contextlib.suppress(Exception):
-            win32api.CloseHandle(_mutex_handle)
+            get_host().release_single_instance()
         log.info("Darius cerrado correctamente.")
         sys.exit(0)
 
