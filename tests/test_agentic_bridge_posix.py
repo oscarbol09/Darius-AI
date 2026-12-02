@@ -75,6 +75,7 @@ def test_top_processes_skips_processes_that_hide_their_memory(posix, monkeypatch
 def test_system_summary_reports_memory_and_the_root_disk(posix, monkeypatch):
     monkeypatch.setattr(psutil, "virtual_memory", lambda: SimpleNamespace(available=2048 * MIB, total=8192 * MIB))
     monkeypatch.setattr(psutil, "disk_usage", lambda path: SimpleNamespace(free=50 * 1024 * MIB))
+    monkeypatch.setattr(agentic_bridge, "system_disk_root", lambda: "/")  # sys.platform is still win32 on Windows CI
     ok, out = AgenticBridge().get_system_summary()
     assert ok is True
     assert "2048.0 MB libres de 8192.0 MB" in out

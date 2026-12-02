@@ -1,5 +1,7 @@
 """macOS backend: AppleScript, pmset, open and say command construction."""
 
+import sys
+
 import pytest
 
 from src.darius_ai.host import registry
@@ -185,6 +187,7 @@ class TestCapabilities:
         assert run.calls == []
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="exercises real fcntl locks, which Windows lacks")
 def test_single_instance_lock_is_shared_with_the_posix_base(tmp_path):
     first, _ = make(lock_dir=tmp_path)
     second, _ = make(lock_dir=tmp_path)

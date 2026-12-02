@@ -1,6 +1,7 @@
 """Linux backend: command construction, tool fallbacks and .desktop discovery."""
 
 import os
+import sys
 
 import pytest
 
@@ -202,6 +203,7 @@ class TestSpeech:
         assert not host.speak("hola").ok
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="exercises real fcntl locks, which Windows lacks")
 class TestSingleInstance:
     def test_second_holder_is_refused_until_the_first_releases(self, tmp_path):
         first, _ = make(lock_dir=tmp_path)
