@@ -67,6 +67,7 @@ def test_a_failed_launch_is_not_announced(host, mac):
         ("escritorio", platformdirs.user_desktop_dir),
     ],
 )
+@pytest.mark.skipif(sys.platform == "win32", reason="platformdirs on Windows fails once sys.platform is faked")
 def test_user_folders_open_in_the_localized_folder(host, linux, phrase, expected):
     assert pc.resolve_and_launch(phrase)
     host.open_target.assert_called_once_with(str(expected()))
