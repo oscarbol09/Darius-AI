@@ -11,11 +11,21 @@ Valida:
 import subprocess
 from unittest.mock import MagicMock, patch
 
+import pytest
+
+from src.darius_ai.core import agentic_bridge
 from src.darius_ai.core.agentic_bridge import (
     MAX_OUTPUT_CHARS,
     AgenticBridge,
     is_destructive,
 )
+
+
+@pytest.fixture(autouse=True)
+def windows_branch(monkeypatch):
+    """Este módulo describe las rutas de Windows (PowerShell/cmd); las de POSIX están en test_agentic_bridge_posix."""
+    monkeypatch.setattr(agentic_bridge, "_is_windows", lambda: True)
+    monkeypatch.setattr(AgenticBridge, "_find_powershell", lambda self: "powershell.exe")
 
 
 class TestDestructiveActionFilter:
