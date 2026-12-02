@@ -123,9 +123,9 @@ def check_vision_pipeline() -> CheckResult:
 def check_tool_contracts() -> CheckResult:
     """Verifica los catálogos de comandos y herramientas registradas."""
     try:
-        from src.darius_ai.system.windows_commands import SYSTEM_ACTIONS
+        from src.darius_ai.system.os_commands import action_count
 
-        actions_count = len(SYSTEM_ACTIONS)
+        actions_count = action_count()
 
         try:
             from src.darius_ai.gui.app import _CMD_PATTERNS
