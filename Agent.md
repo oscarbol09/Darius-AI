@@ -45,8 +45,8 @@ configurado por el usuario (BYOK), y mantener un consumo mínimo de recursos (<9
 | **Configuración GUI** | `BYOKSettingsModal` (`ctk.CTkToplevel`) | Gestión visual de proveedores, claves enmascaradas y ping en vivo |
 | **Disparador Acústico** | `src/darius_ai/audio/acoustic_trigger.py` (sounddevice + NumPy) | Detección de doble aplauso en tiempo real, filtro adaptativo de ruido y auto-sondeo de micrófono |
 | **Audio FX Procedural** | `src/darius_ai/audio/sound_effects.py` (NumPy + sounddevice / winsound) | Síntesis en memoria de tonos e interfaz táctica sin archivos WAV/MP3 en disco (0 KB) |
-| **Voz entrada** | SpeechRecognition + PyAudio | Google STT (es-ES) con calibración de ruido ambiental |
-| **Voz salida** | SAPI (`SpVoice`) + Edge-TTS + ElevenLabs | Síntesis nativa o neural en hilo COM desacoplado con caché SHA-256 en disco (`src/darius_ai/audio/tts_cache.py`) |
+| **Voz entrada** | SpeechRecognition + `sounddevice` (`audio/portaudio_io.py`) | Google STT (es-ES) con calibración de ruido ambiental; PortAudio viaja en las ruedas de Windows y macOS y en `libportaudio2` en Linux |
+| **Voz salida** | Voz local (SAPI en Windows; `say`, `spd-say` o `espeak-ng` vía anfitrión) + Edge-TTS + ElevenLabs | Síntesis nativa o neural en hilo desacoplado con caché SHA-256 en disco (`src/darius_ai/audio/tts_cache.py`) |
 | **Espacio de Trabajo** | `src/darius_ai/system/workspace_manager.py` (Win32 User32) | Multi-monitor geometry, window snapping, IDE focus nativo (`AttachThreadInput`), rutinas Darius/Dev/Trading |
 | **Motor BYOK** | `src/darius_ai/core/ai_client.py` (Gemini SDK + OpenAI REST via `urllib`) | 7 proveedores soportados (Gemini, OpenAI, Groq, NIM, OpenRouter, Ollama, Custom) |
 | **Dossiers & OSINT** | `src/darius_ai/core/target_dossier.py` (LLM + Exa API + Obsidian) | Fichas estructuradas de inteligencia sobre personas/empresas con ganchos de conversación y alertas |
@@ -54,6 +54,7 @@ configurado por el usuario (BYOK), y mantener un consumo mínimo de recursos (<9
 | **Telemetría & HUD** | `src/darius_ai/core/telemetry_tracker.py` + `telemetry_bar.py` | Trazabilidad en tiempo real con latencias en ms y ticker rotativo en Command Dock |
 | **Memoria** | `src/darius_ai/core/obsidian_brain.py` (Markdown + YAML) | Persistencia privada y portable en la bóveda local de Obsidian |
 | **SO Windows** | pywin32, subprocess, PowerShell, PyCAW, winreg | Control del sistema operativo con listas de argumentos (`shell=False`) |
+| **SO macOS / Linux** | `osascript`, `open`, `say`; `wpctl`/`pactl`/`amixer`, `playerctl`, `loginctl`, `xdg-open`, `spd-say` | Mismo contrato que Windows a través de `src/darius_ai/host/` (ver D28) |
 | **Configuración** | `src/darius_ai/core/config_loader.py` (`config.json` + `.env`) | Merge jerárquico y validación de esquema con tipado fuerte |
 | **Threading** | `threading` + `queue.Queue` | Manejo de colas COM para TTS y llamadas asíncronas de red |
 
@@ -73,7 +74,8 @@ Darius-AI/
 │   ├── audio/               <- TTS, STT, Mic, Wake words, Sound Effects (sound_effects.py)
 │   ├── core/                <- LLMs, Memoria Obsidian, Vision, Dossiers (target_dossier.py), Sentinel, Telemetría
 │   ├── gui/                 <- CustomTkinter, visualizadores, TelemetryBar, Ajustes
-│   └── system/              <- Comandos nativos, Workspace
+│   ├── host/                <- Backends por sistema operativo (Windows, macOS, Linux)
+│   └── system/              <- Comandos nativos (Windows y portables), Workspace
 └── tests/                   <- Suite de 272 pruebas unitarias
 ```
 
@@ -173,11 +175,11 @@ Tanto en llamadas a Gemini como a los proveedores compatibles con OpenAI, `_buil
 ### D3 — Modal de Ajustes GUI (`BYOKSettingsModal`)
 **Decisión:** Un `ctk.CTkToplevel` modal con selector de proveedor, campos para modelo, URL base, clave de API oculta con botón de visibilidad (`👁`) y botón de prueba de conexión en tiempo real. Los cambios se persisten inmediatamente en `config.json` y se aplican en caliente.
 
-### D4 — TTS en Hilo COM Separado con Cola de Mensajes
-**Decisión:** `TTSWorker` corre en su propio hilo invocando `pythoncom.CoInitialize()` y consumiendo una `queue.Queue`. Esto evita que la síntesis de voz congele la interfaz gráfica o bloquee la captura de audio.
+### D4 — TTS en Hilo Separado con Cola de Mensajes
+**Decisión:** `TTSWorker` corre en su propio hilo y consume una `queue.Queue`. En Windows ese hilo inicializa COM (`pythoncom.CoInitialize()`) para SAPI; en macOS y Linux la voz local se delega en el anfitrión (D28). Esto evita que la síntesis de voz congele la interfaz gráfica o bloquee la captura de audio.
 
-### D5 — Mutex Win32 para Instancia Única
-**Decisión:** `win32event.CreateMutex` con identificador global. Si la aplicación ya está abierta, muestra un diálogo informativo y finaliza con `sys.exit(0)`, evitando colisiones de micrófono y archivos.
+### D5 — Instancia Única
+**Decisión:** En Windows, `win32event.CreateMutex` con identificador global; en macOS y Linux, un bloqueo `flock` en el directorio de datos (ambos tras `HostBackend.acquire_single_instance`). Si la aplicación ya está abierta, muestra un diálogo informativo y finaliza con `sys.exit(0)`, evitando colisiones de micrófono y archivos.
 
 ### D6 — Subprocesos con Rutas Completas y `shell=False`
 **Decisión:** Todos los subprocesos de `src/darius_ai/system/windows_commands.py` utilizan `creationflags=DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP` y listas de argumentos validadas. Se prohíbe `shell=True` para eliminar riesgos de inyección de comandos.
@@ -214,6 +216,8 @@ Tanto en llamadas a Gemini como a los proveedores compatibles con OpenAI, `_buil
 
 ### D16 — Automatización de GUI Antropomórfica ("Computer Use") y Web Scraper Zero-Dependency
 **Decisión:** Implementar automatización del cursor del mouse, clics, hotkeys, digitación de teclado y extracción de páginas web mediante `src/darius_ai/gui/human_gui.py` usando exclusivamente la Win32 API (`ctypes.windll.user32`) y la librería estándar (`urllib.request`, `html.parser`), sin dependencias pesadas ni binarios de terceros (evitando `pyautogui`, `selenium`, `playwright`).
+
+> **Nota multiplataforma:** esta decisión es de Windows. La prohibición de dependencias de terceros no se extiende a macOS y Linux: portar este módulo exigirá librerías de entrada sintética (p. ej. `pynput`) y tendrá límites propios (Wayland, permisos de Accesibilidad). Hasta entonces la automatización de GUI y el Failsafe de esquina solo existen en Windows.
 1. **Trayectorias de Bézier Cúbicas y Física Fitts:** Los desplazamientos del cursor calculan puntos de control estocásticos ortogonales y aplican perfiles de aceleración/desaceleración senoidales (*Ease-in / Ease-out*), añadiendo micro-jitter de 1-2px para emular fielmente el movimiento neuromuscular humano.
 2. **Digitación con Distribución Gaussiana y Soporte Unicode:** El tipeo utiliza pausas de variabilidad natural estocástica (WPM dinámico) e inyecta eventos `KEYEVENTF_UNICODE` (`0x0004`), garantizando la escritura universal de caracteres acentuados, eñes y caracteres especiales con total independencia del layout del teclado físico.
 3. **Mecanismo de Failsafe de Emergencia:** Se evalúa de manera atómica antes de cada sub-paso de movimiento o pulsación de tecla el cursor en la esquina superior izquierda `(0, 0)` o la bandera de interrupción activada por comando de voz (*"Darius, detente"*), abortando inmediatamente cualquier automatización activa y previniendo bucles incontrolados.
@@ -257,6 +261,14 @@ Tanto en llamadas a Gemini como a los proveedores compatibles con OpenAI, `_buil
 
 ### D27 — Registro Dinámico de Habilidades Procedimentales en Markdown (`SkillRegistry`)
 **Decisión:** Implementar `src/darius_ai/core/skill_registry.py` para descubrir y cargar habilidades desde archivos Markdown con frontmatter YAML (compatibles con notas de Obsidian), permitiendo inyectar playbooks tácticos procedimentales en el catálogo del planificador agéntico sin alterar el código fuente.
+
+### D28 — Capa de Anfitrión Multiplataforma (`src/darius_ai/host/`)
+**Decisión:** Un `HostBackend` por sistema operativo (`windows.py`, `macos.py`, `linux.py`) con un método por acción (`set_volume`, `media_key`, `lock_screen`, `open_target`, `launch_app`, `installed_apps`, `speak`, `acquire_single_instance`…). Cada backend declara en `capabilities` lo que de verdad implementa; una acción no soportada devuelve `ActionResult(False, motivo)` en lugar de simular éxito. `get_host()` crea el backend del sistema una vez; los tests lo reemplazan con `set_host()`.
+1. **Por qué una clase por sistema y no muchos `Protocol` pequeños:** se evaluaron ambos diseños. Un `Protocol` por capacidad multiplica los tipos y obliga a los llamadores a componerlos; una clase por SO mantiene juntas las herramientas de cada plataforma y deja el costo de añadir una acción en un solo lugar por sistema.
+2. **Construcción de comandos verificable desde cualquier SO:** los backends de macOS y Linux reciben un `CommandRunner` y un `which` inyectables, de modo que la construcción de comandos (`osascript`, `wpctl`, `playerctl`…) se prueba en CI sin ejecutarlos. `run_command` nunca usa shell y devuelve códigos convencionales (127, 124, 126) en lugar de lanzar.
+3. **Comandos de voz:** `os_commands` elige entre la tabla de Windows (`windows_commands`) y `portable_commands`, que reutiliza los alias de voz de la primera.
+4. **Sin PyAudio:** la captura y reproducción usan `sounddevice` (`audio/portaudio_io.py`); si PortAudio falta se lanza `AudioUnavailableError` con instrucciones.
+5. **Pendiente:** gestión de ventanas y monitores, automatización de GUI, atajo global de PTT (`keyboard` → `pynput`), OCR nativo y empaquetado firmado para macOS y Linux.
 
 ---
 

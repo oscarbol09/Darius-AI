@@ -1,5 +1,35 @@
 # Changelog
 
+## [Unreleased] — Soporte para Linux y macOS (versión preliminar)
+
+### Agregado
+- **Capa de anfitrión (`src/darius_ai/host/`):** un backend por sistema operativo (`WindowsBackend`, `MacBackend`, `LinuxBackend`) con acciones declaradas por capacidad (volumen, teclas multimedia, bloqueo/suspensión/apagado, abrir destinos, lanzar y descubrir aplicaciones, voz local, instancia única). Una acción que el sistema no soporta devuelve el motivo en lugar de simular éxito.
+- **Comandos de voz portables (`portable_commands.py`, `os_commands.py`):** abrir aplicaciones y carpetas, bloquear/suspender/cerrar sesión y reportes de RAM, CPU, disco, IP y tiempo encendido en macOS y Linux, reutilizando los alias de voz de la tabla de Windows.
+- **Voz local sin conexión en macOS y Linux:** `say`, `spd-say` o `espeak-ng` como respaldo de TTS, equivalente al SAPI5 de Windows.
+- **Captura y reproducción de audio con `sounddevice` (`portaudio_io.py`):** `InputStream`, `OutputStream` y `SoundDeviceMicrophone` (compatible con `sr.Microphone`). Sin micrófono, la escucha avisa una vez ("SIN MICRÓFONO") y reintenta cada 5 s en lugar de saturar el log.
+- **Diagnósticos portables en `AgenticBridge`:** `sh -c`, PowerShell 7 opcional (`pwsh`), `dscacheutil`/`resolvectl` y métricas con `psutil` fuera de Windows.
+- **CI en Linux y macOS (`test-posix`):** Ubuntu (Python 3.11 y 3.12, con Xvfb) y macOS (carril experimental hasta verificarlo en hardware real).
+- `.gitattributes` para fijar finales de línea LF en el repositorio.
+
+### Cambiado
+- Los datos de usuario empaquetados siguen en `%APPDATA%\DariusAI` en Windows y usan `~/Library/Application Support` y `$XDG_DATA_HOME` en macOS y Linux (`platformdirs`).
+- `MediaController`, el protocolo de bloqueo, la apertura de enlaces de Spotify y el panel de hardware (disco del sistema en lugar de `C:\`) pasan por el anfitrión.
+- La interfaz y el planificador resuelven comandos del sistema a través de `os_commands`.
+- `pywin32`, `comtypes`, `pycaw` y `keyboard` solo se instalan en Windows.
+
+### Eliminado
+- **PyAudio:** solo tenía ruedas para Windows y obligaba a compilar PortAudio en macOS y Linux. Lo reemplaza `sounddevice`, que ya era dependencia.
+- `MediaController.get_volume_percent`: sin llamadores y atado a pycaw.
+
+### Corregido
+- Con `ctypes.windll` ausente, las acciones de teclas multimedia ya no informan éxito sin haber enviado nada.
+- Pruebas que dependían de Windows, de un micrófono real o de un paquete opcional ahora son herméticas o están marcadas `windows`.
+
+### Limitaciones conocidas
+- La gestión de ventanas y monitores, la automatización de GUI y el atajo global de Push-to-Talk siguen siendo exclusivos de Windows.
+- La voz local de macOS y Linux no se puede interrumpir a media frase.
+- macOS no se ha verificado en hardware real.
+
 ## [8.5.0] - 2026-10-13 — Situational Intelligence, Orbital Radar & ADS-B Edition
 
 ### Agregado
