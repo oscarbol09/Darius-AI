@@ -23,6 +23,7 @@ import subprocess
 import sys
 from typing import Any
 
+from src.darius_ai.host.paths import system_disk_root
 from src.darius_ai.host.runner import run_command
 
 log = logging.getLogger("DARIUS.AgenticBridge")
@@ -365,7 +366,7 @@ class AgenticBridge:
             import psutil
 
             memory = psutil.virtual_memory()
-            root = os.path.abspath(os.sep)
+            root = system_disk_root()
             disk = psutil.disk_usage(root)
             return True, (
                 f"RAM: {memory.available / _MIB:.1f} MB libres de {memory.total / _MIB:.1f} MB | "

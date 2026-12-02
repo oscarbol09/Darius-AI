@@ -12,6 +12,18 @@ import platformdirs
 APP_NAME = "DariusAI"
 
 
+def system_disk_root() -> str:
+    """Root of the volume whose free space the dashboards report.
+
+    Windows reports the system drive (``C:\\`` on a standard install) rather than
+    the drive of the working directory, which would change with where Darius was
+    launched from. macOS and Linux report the root filesystem.
+    """
+    if sys.platform == "win32":
+        return (os.getenv("SYSTEMDRIVE") or "C:") + "\\"
+    return os.path.abspath(os.sep)
+
+
 def user_data_dir() -> Path:
     """Return the per-user directory for config, caches and local databases.
 
