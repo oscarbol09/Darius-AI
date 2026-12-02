@@ -148,9 +148,9 @@ Darius AI se basa en dos pilares de ingeniería:
 
 ## Requisitos del Sistema
 
-- **Sistema Operativo:** Windows 10 (compilación 19041+) o Windows 11.
+- **Sistema Operativo:** Windows 10 (compilación 19041+) o Windows 11; Linux (X11 o Wayland) o macOS 12+ en versión preliminar.
 - **Python:** 3.11 o 3.12.
-- **Audio:** Micrófono y altavoces/auriculares configurados como dispositivos predeterminados en Windows.
+- **Audio:** Micrófono y altavoces/auriculares configurados como dispositivos predeterminados del sistema.
 - **Obsidian (Opcional):** Si tienes una bóveda de Obsidian, Darius se integra directamente con tu estructura de carpetas.
 - **Ollama (Opcional):** Si deseas ejecutar modelos 100% locales sin conexión ni consumo de API externa.
 
@@ -173,6 +173,18 @@ python -m venv .venv
 ```powershell
 pip install -r requirements.txt
 ```
+
+**Linux (ejemplo Debian / Ubuntu):** antes de `pip`, instala las librerías de audio, Tk y una voz sin conexión, y crea el entorno con `python3 -m venv .venv && source .venv/bin/activate`:
+
+```bash
+sudo apt install libportaudio2 libsndfile1 python3-tk espeak-ng
+# Opcional: teclas multimedia y volumen
+sudo apt install playerctl wireplumber
+```
+
+**macOS:** usa Python con Tk (el instalador de python.org lo incluye; con Homebrew, `brew install python@3.12 python-tk@3.12`), crea el entorno con `python3.12 -m venv .venv && source .venv/bin/activate` y concede los permisos de Micrófono y de Automatización cuando macOS los solicite.
+
+Linux se prueba en CI en cada cambio. macOS corre en CI pero aún no se ha verificado en hardware real. La tabla completa de capacidades por sistema está en el [README en inglés](README.md#platform-support).
 
 ### 3. Iniciar el asistente y configurar tu proveedor e IA y Voz
 ```powershell
@@ -341,8 +353,10 @@ Puedes personalizar rutas y pantallas en `config.json`:
 
 ## Limitaciones Conocidas y Trade-offs
 
-- **Exclusivo para Windows:** El asistente utiliza enlaces directos a APIs de Windows (`pywin32`, `SAPI.SpVoice`, `win32event.CreateMutex`, `PyCAW`, `ctypes.windll`). No está diseñado para funcionar en Linux ni macOS.
-- **Privilegios de Administrador para PTT:** El modo Push-to-Talk utiliza el hook global de bajo nivel de la librería `keyboard`, el cual requiere elevación de permisos en Windows para capturar teclas fuera del foco de la ventana.
+- **Linux y macOS son una versión preliminar:** voz, TTS, enrutado de LLM, memoria, volumen y teclas multimedia, bloqueo/suspensión, lanzamiento de aplicaciones y reportes del sistema funcionan allí; la gestión de ventanas y la automatización de GUI siguen siendo exclusivas de Windows (usan Win32 directamente). Wayland impide mover ventanas ajenas y sintetizar entrada, y macOS exige permisos de Accesibilidad y Grabación de pantalla, así que esos ports tendrán límites propios. macOS aún no se ha verificado en hardware real.
+- **Push-to-Talk solo en Windows:** la librería `keyboard` exige root en Linux y macOS, por lo que allí se usa el modo de activación por nombre hasta que un atajo con `pynput` lo reemplace. En Windows requiere elevación de permisos cuando una aplicación elevada tiene el foco.
+- **La voz sin conexión no se interrumpe a media frase en macOS y Linux:** `say` y `spd-say` bloquean hasta terminar; el barge-in solo detiene el audio de Edge-TTS o ElevenLabs.
+- **Linux necesita herramientas del sistema:** PortAudio (`libportaudio2`), `wpctl`, `pactl` o `amixer` para el volumen, `playerctl` para las teclas multimedia y `spd-say` o `espeak-ng` para la voz sin conexión. Si falta alguna, Darius lo informa en lugar de ignorarlo.
 - **Requisito de Servicio para Ollama:** Para utilizar modelos locales mediante Ollama, el servicio debe estar en ejecución previamente en el sistema (`ollama serve` o la aplicación de bandeja del sistema).
 
 ---

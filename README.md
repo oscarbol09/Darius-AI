@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/oscarbol09/Darius-AI/releases/latest"><img src="https://img.shields.io/github/v/release/oscarbol09/Darius-AI?color=blue&label=Version" alt="Release" /></a>
-  <a href="https://github.com/oscarbol09/Darius-AI"><img src="https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078d4.svg" alt="Windows" /></a>
+  <a href="https://github.com/oscarbol09/Darius-AI"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-0078d4.svg" alt="Windows, Linux and macOS" /></a>
   <a href="https://github.com/oscarbol09/Darius-AI"><img src="https://img.shields.io/badge/i18n-English%20%7C%20Espa%C3%B1ol-38BDF8.svg" alt="Dual Language EN / ES" /></a>
   <a href="https://oscarbol09.github.io/Darius-AI/"><img src="https://img.shields.io/badge/Docs-Official%20Site-10B981.svg" alt="Official Documentation" /></a>
   <a href="https://github.com/oscarbol09/Darius-AI/releases/latest"><img src="https://img.shields.io/badge/Download-.EXE%20Installer-2ea44f.svg" alt="Download Installer" /></a>
@@ -19,7 +19,7 @@
 > 📖 **Official Documentation Website:** [oscarbol09.github.io/Darius-AI](https://oscarbol09.github.io/Darius-AI/)  
 > 🚀 **Want to run Darius AI without installing Python?** Download the official installer **[DariusAI-Setup-Latest.exe](https://github.com/oscarbol09/Darius-AI/releases/latest)** from GitHub Releases. It installs under your user profile in seconds with zero administrator prompts required.
 
-**Darius AI** is a native Windows desktop assistant and tactical voice copilot built around a BYOK (*Bring Your Own Key*) multi-LLM router, dual-language **English & Spanish (i18n)** voice and UI support, anthropomorphic GUI automation, a local **Obsidian** Markdown memory brain, and a hardware-accelerated 60 FPS Cybernetic Bento HUD.
+**Darius AI** is a desktop assistant and tactical voice copilot for Windows, with Linux and macOS support in preview (see [Platform Support](#platform-support)), built around a BYOK (*Bring Your Own Key*) multi-LLM router, dual-language **English & Spanish (i18n)** voice and UI support, anthropomorphic GUI automation, a local **Obsidian** Markdown memory brain, and a hardware-accelerated 60 FPS Cybernetic Bento HUD.
 
 ---
 
@@ -29,7 +29,7 @@ Most desktop assistants route even trivial operating system commands—adjusting
 
 Darius AI is built on three engineering principles:
 
-1. **Local-First Execution:** OS automation (window management, Windows Settings panels, Win32 media keys, process telemetry, DNS flush, Obsidian journaling) executes **100% locally** in milliseconds via native Windows APIs and `shell=False` subprocess calls without touching external networks.
+1. **Local-First Execution:** OS automation (launching apps, volume and media keys, lock and sleep, process telemetry, DNS flush, Obsidian journaling, plus window management on Windows) executes **100% locally** in milliseconds through each operating system's native tools and `shell=False` subprocess calls, without touching external networks.
 2. **Model Freedom (BYOK):** For open-ended reasoning, screen vision, or coding workflows, connect any LLM provider you prefer: Google Gemini (including Gemini Live full-duplex audio), OpenAI, Groq, NVIDIA NIM, OpenRouter, Antigravity Agent, or local **Ollama** instances.
 3. **Bilingual by Design (EN / ES):** Switch seamlessly between **English** and **Spanish** in Settings (`⚙ Settings`) or `config.json`. The UI HUD, system prompts, speech recognition (STT), Edge-TTS neural voices, butler persona, and local regex command router all adapt automatically.
 
@@ -74,15 +74,30 @@ Darius AI is built on three engineering principles:
 
 ## System Requirements
 
-- **OS:** Windows 10 (build 19041+) or Windows 11.
+- **OS:** Windows 10 (build 19041+) or Windows 11; Linux (X11 or Wayland) or macOS 12+ in preview.
 - **Python:** 3.11 or 3.12 (when running from source).
-- **Audio:** Active microphone and speakers/headphones configured as Windows defaults.
+- **Audio:** Active microphone and speakers/headphones configured as the system defaults.
 - **Obsidian (Optional):** Link any local vault path to enable journal/memory injection.
 - **Ollama (Optional):** Run 100% offline local LLMs without cloud keys.
+
+### Platform Support
+
+| Capability | Windows | Linux | macOS |
+| :--- | :---: | :---: | :---: |
+| Voice input, Edge-TTS / ElevenLabs, BYOK LLMs, Obsidian memory | Yes | Yes | Yes |
+| Offline voice | SAPI5 | `spd-say` or `espeak-ng` | `say` |
+| Volume and media keys | Yes | `wpctl`/`pactl`/`amixer`, `playerctl` | `osascript` |
+| Lock, sleep, log out, launch apps, system reports | Yes | Yes | Yes |
+| Multi-monitor window management, "Computer Use" GUI automation | Yes | Not yet | Not yet |
+| Push-to-talk global hotkey | Yes | Not yet (name-activated mode) | Not yet (name-activated mode) |
+
+Linux is exercised in CI on every change. macOS runs in CI but has not been verified on real hardware yet.
 
 ---
 
 ## Quick Start (From Source)
+
+**Windows (PowerShell)**
 
 ```powershell
 git clone https://github.com/oscarbol09/Darius-AI.git
@@ -95,17 +110,47 @@ pip install -r requirements.txt
 python main.py
 ```
 
+**Linux (Debian / Ubuntu shown; use your distribution's equivalents)**
+
+```bash
+# Audio (PortAudio, libsndfile), Tk, and an offline voice
+sudo apt install libportaudio2 libsndfile1 python3-tk espeak-ng
+# Optional: media keys (playerctl) and volume control (wireplumber, pulseaudio-utils or alsa-utils)
+sudo apt install playerctl wireplumber
+
+git clone https://github.com/oscarbol09/Darius-AI.git
+cd Darius-AI
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python main.py
+```
+
+**macOS**
+
+```bash
+# Python with Tk: the python.org installer includes it; with Homebrew use python-tk
+brew install python@3.12 python-tk@3.12
+
+git clone https://github.com/oscarbol09/Darius-AI.git
+cd Darius-AI
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python main.py
+```
+
+On first use macOS asks for Microphone access and, the first time Darius controls Spotify, Music or System Events, for Automation access. Grant both in System Settings > Privacy & Security.
+
 ### First-Run Setup in UI
 1. Click **⚙ Settings** in the top bar (or press `Ctrl+,`).
 2. Select your **Interface & Voice Language** (`English (en)` or `Español (es)`).
 3. In the **🤖 AI Model (BYOK)** tab, pick your provider (Gemini, OpenAI, Groq, NVIDIA NIM, OpenRouter, Ollama, or Custom), enter your key (not needed for Ollama), and test latency.
-4. In the **🔊 Voice & Synthesis (TTS)** tab, pick **SAPI5** (offline), **Edge-TTS** (free neural), or **ElevenLabs** (high-fidelity neural), then click **Save & Apply**.
+4. In the **🔊 Voice & Synthesis (TTS)** tab, pick the **offline system voice** (SAPI5 on Windows, `say` on macOS, `spd-say`/`espeak-ng` on Linux), **Edge-TTS** (free neural), or **ElevenLabs** (high-fidelity neural), then click **Save & Apply**.
 
 ---
 
 ## Standalone `.EXE` Build (Nuitka + Inno Setup)
 
-Darius AI compiles to native C via **Nuitka** so end users need no Python installation:
+The Windows installer is the only prebuilt package today; on Linux and macOS, run from source. Darius AI compiles to native C via **Nuitka** so end users need no Python installation:
 
 ```powershell
 pip install nuitka zstandard
@@ -204,8 +249,12 @@ All core local commands respond in natural English or Spanish:
 
 ## Known Limitations
 
-- **Windows Only:** Core subsystems bind directly to Win32 APIs (`pywin32`, `SAPI.SpVoice`, `win32event.CreateMutex`, `PyCAW`, `CryptProtectData`). Linux and macOS runtime execution are not supported.
-- **Global Push-to-Talk Elevation:** Global keyboard hook capture via `keyboard` requires Windows administrator elevation when the hotkey is pressed while non-elevated foreground apps (such as admin terminals or games) hold focus.
+- **Linux and macOS are a preview:** voice, TTS, LLM routing, memory, volume and media keys, lock/sleep, app launching and system reports work there; the Windows-only features in the [support table](#platform-support) do not. macOS has not been verified on real hardware yet.
+- **Window and input automation is Windows-only for now:** multi-monitor placement, the workspace routines and the anthropomorphic GUI automation use Win32 directly. Their Linux and macOS ports will be limited by the platform: Wayland blocks moving other apps' windows and synthetic input, and macOS requires Accessibility and Screen Recording permission.
+- **Push-to-talk is Windows-only:** the `keyboard` package needs root on Linux and macOS, so those systems use the name-activated listening mode until a `pynput` hotkey replaces it. On Windows it needs administrator elevation when an elevated app holds focus.
+- **Offline voice cannot be interrupted mid-sentence on macOS and Linux:** `say` and `spd-say` block until they finish; barge-in only stops audio played through Edge-TTS or ElevenLabs.
+- **Linux needs system tools:** PortAudio (`libportaudio2`) for audio, plus `wpctl`, `pactl` or `amixer` for volume, `playerctl` for media keys, and `spd-say` or `espeak-ng` for the offline voice. Missing tools are reported, not silently ignored.
+- **Not distributed through app stores:** GPLv3 and the sandbox requirements of the Mac App Store and Microsoft Store conflict, so installers (when published for Linux and macOS) will be direct downloads.
 - **Ollama Daemon:** Using offline Ollama models requires `ollama serve` (or the Ollama tray app) to be running locally.
 
 ---
@@ -222,7 +271,7 @@ python main.py --self-test
 # Run full hermetic unit/integration test suite with coverage (80% minimum enforced)
 pytest tests/ -v -m "not live"
 
-# Lint, format check, and strict win32 static type check
+# Lint, format check, and strict static type check (typed against win32; other platforms run in CI)
 ruff check .
 ruff format --check .
 mypy src/
