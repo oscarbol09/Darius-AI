@@ -1,38 +1,27 @@
 """
-media_controller.py — Controlador Multimedia y Despachador Win32 para DARIUS AI
-================================================================================
-Gestiona el control de reproducción multimedia y volumen del sistema mediante
-despacho directo de Virtual Keys (VK) a través de `user32.dll` (keybd_event)
-y manipulación del nivel de audio maestro a través de pycaw / PowerShell.
+media_controller.py — Controlador Multimedia para DARIUS AI
+============================================================
+Traduce órdenes de reproducción y volumen al backend del sistema operativo
+(teclas virtuales y pycaw en Windows, osascript en macOS, wpctl/playerctl en
+Linux) y limpia las consultas habladas para buscar música en YouTube.
 """
 
 from __future__ import annotations
 
-import ctypes
 import logging
-import platform
 import re
-import subprocess
 import threading
 import urllib.parse
 import webbrowser
-from typing import Any
 
 from src.darius_ai.core.security_guard import is_safe_url
+from src.darius_ai.host.base import ActionResult, MediaKey
+from src.darius_ai.host.registry import get_host
 
 log = logging.getLogger("DARIUS.MediaController")
 
-# Constantes de Virtual Key de Windows para Medios y Audio
-VK_VOLUME_MUTE = 0xAD  # 173
-VK_VOLUME_DOWN = 0xAE  # 174
-VK_VOLUME_UP = 0xAF  # 175
-VK_MEDIA_NEXT_TRACK = 0xB0  # 176
-VK_MEDIA_PREV_TRACK = 0xB1  # 177
-VK_MEDIA_STOP = 0xB2  # 178
-VK_MEDIA_PLAY_PAUSE = 0xB3  # 179
-
-KEYEVENTF_KEYUP = 0x0002
-
+# Un paso de volumen hablado equivale a una pulsación de tecla de volumen (2 %).
+_PERCENT_PER_STEP = 2
 
 def clean_media_query(query: str) -> str:
     """
@@ -117,153 +106,51 @@ def clean_youtube_query(query: str) -> str:
 
 
 class MediaController:
-    """
-    Controlador multimedia para Windows con emisión de teclas virtuales y control de volumen.
-    """
+    """Traduce órdenes de voz multimedia al backend del sistema operativo anfitrión."""
 
-    def __init__(self) -> None:
-        self._is_windows = platform.system() == "Windows"
+    @staticmethod
+    def _report(result: ActionResult, done: str) -> tuple[bool, str]:
+        return (True, done) if result.ok else (False, result.message or "Acción no soportada en este sistema")
 
-    def _send_vk(self, vk_code: int, action_name: str) -> tuple[bool, str]:
-        """
-        Envía un evento de tecla virtual de Windows (KeyDown + KeyUp).
-        Si no está en Windows o se produce un error, degrada graciosamente.
-        """
-        if not self._is_windows:
-            log.debug(f"[MediaController] No-Windows/CI: Simulando {action_name} (VK: 0x{vk_code:02X})")
-            return True, f"Simulado {action_name} en entorno no-Windows"
-
-        try:
-            windll = getattr(ctypes, "windll", None)
-            if not windll or not hasattr(windll, "user32"):
-                log.debug(f"[MediaController] user32 no disponible. Simulando {action_name}")
-                return True, f"Simulado {action_name} (sin user32)"
-
-            user32 = windll.user32
-            # KeyDown
-            user32.keybd_event(vk_code, 0, 0, 0)
-            # KeyUp
-            user32.keybd_event(vk_code, 0, KEYEVENTF_KEYUP, 0)
-            return True, f"Comando {action_name} emitido con éxito"
-        except Exception as e:
-            log.warning(f"[MediaController] Error despachando VK 0x{vk_code:02X} ({action_name}): {e}")
-            return False, f"Error al emitir comando de medios: {e}"
+    def _key(self, key: MediaKey, label: str) -> tuple[bool, str]:
+        return self._report(get_host().media_key(key), f"Comando {label} emitido con éxito")
 
     def play_pause(self) -> tuple[bool, str]:
-        """Alterna reproducción / pausa (VK 0xB3)."""
-        return self._send_vk(VK_MEDIA_PLAY_PAUSE, "Play/Pause")
+        """Alterna reproducción / pausa."""
+        return self._key(MediaKey.PLAY_PAUSE, "Play/Pause")
 
     def next_track(self) -> tuple[bool, str]:
-        """Avanza a la pista siguiente (VK 0xB0)."""
-        return self._send_vk(VK_MEDIA_NEXT_TRACK, "Next Track")
+        """Avanza a la pista siguiente."""
+        return self._key(MediaKey.NEXT, "Next Track")
 
     def prev_track(self) -> tuple[bool, str]:
-        """Retrocede a la pista anterior (VK 0xB1)."""
-        return self._send_vk(VK_MEDIA_PREV_TRACK, "Previous Track")
+        """Retrocede a la pista anterior."""
+        return self._key(MediaKey.PREVIOUS, "Previous Track")
 
     def stop(self) -> tuple[bool, str]:
-        """Detiene la reproducción multimedia (VK 0xB2)."""
-        return self._send_vk(VK_MEDIA_STOP, "Stop")
+        """Detiene la reproducción multimedia."""
+        return self._key(MediaKey.STOP, "Stop")
 
     def volume_up(self, step: int = 2) -> tuple[bool, str]:
-        """Incrementa el volumen del sistema en saltos de tecla (VK 0xAF)."""
+        """Sube el volumen del sistema; cada paso equivale a una pulsación (2 %)."""
         step = max(1, step)
-        success = True
-        msg = ""
-        for _ in range(step):
-            s, m = self._send_vk(VK_VOLUME_UP, "Volume Up")
-            if not s:
-                success = False
-                msg = m
-        return success, msg or f"Volumen incrementado (+{step} pasos)"
+        result = get_host().change_volume(step * _PERCENT_PER_STEP)
+        return self._report(result, f"Volumen incrementado (+{step} pasos)")
 
     def volume_down(self, step: int = 2) -> tuple[bool, str]:
-        """Reduce el volumen del sistema en saltos de tecla (VK 0xAE)."""
+        """Baja el volumen del sistema; cada paso equivale a una pulsación (2 %)."""
         step = max(1, step)
-        success = True
-        msg = ""
-        for _ in range(step):
-            s, m = self._send_vk(VK_VOLUME_DOWN, "Volume Down")
-            if not s:
-                success = False
-                msg = m
-        return success, msg or f"Volumen decrementado (-{step} pasos)"
+        result = get_host().change_volume(-step * _PERCENT_PER_STEP)
+        return self._report(result, f"Volumen decrementado (-{step} pasos)")
 
     def toggle_mute(self) -> tuple[bool, str]:
-        """Alterna el silencio de audio del sistema (VK 0xAD)."""
-        return self._send_vk(VK_VOLUME_MUTE, "Mute")
-
-    def _get_pycaw_endpoint(self) -> Any:
-        """Obtiene la interfaz de control de volumen de pycaw."""
-        try:
-            from pycaw.pycaw import AudioUtilities
-
-            speakers = AudioUtilities.GetSpeakers()
-            if speakers is None:
-                return None
-            if hasattr(speakers, "EndpointVolume"):
-                return speakers.EndpointVolume
-
-            from ctypes import POINTER, cast
-
-            from comtypes import CLSCTX_ALL
-            from pycaw.api.endpointvolume import IAudioEndpointVolume
-
-            interface = speakers.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
-            return cast(interface, POINTER(IAudioEndpointVolume))
-        except Exception as e:
-            log.debug(f"[MediaController] pycaw no disponible o falló: {e}")
-            return None
+        """Alterna el silencio de audio del sistema."""
+        return self._report(get_host().toggle_mute(), "Comando Mute emitido con éxito")
 
     def set_volume_percent(self, percent: int) -> tuple[bool, str]:
-        """
-        Ajusta el volumen maestro del sistema a un porcentaje específico (0 a 100)
-        usando pycaw con degradación a PowerShell.
-        """
+        """Ajusta el volumen maestro a un porcentaje de 0 a 100."""
         target = max(0, min(100, int(percent)))
-        scalar = target / 100.0
-
-        ep = self._get_pycaw_endpoint()
-        if ep is not None:
-            try:
-                ep.SetMasterVolumeLevelScalar(scalar, None)
-                return True, f"Volumen maestro ajustado al {target}%"
-            except Exception as e:
-                log.warning(f"[MediaController] Error en pycaw al ajustar volumen: {e}")
-
-        # Fallback vía PowerShell
-        try:
-            ps_script = (
-                f"$wsh = New-Object -ComObject WScript.Shell; "
-                f"$target = {target}; "
-                f"for ($i=0; $i -lt 50; $i++) {{ $wsh.SendKeys([char]174) }}; "
-                f"$steps = [math]::Round($target / 2); "
-                f"for ($i=0; $i -lt $steps; $i++) {{ $wsh.SendKeys([char]175) }}"
-            )
-            res = subprocess.run(  # noqa: S603
-                ["powershell", "-NoProfile", "-Command", ps_script],  # noqa: S607
-                capture_output=True,
-                text=True,
-                timeout=5,
-                check=False,
-            )
-            if res.returncode == 0:
-                return True, f"Volumen maestro ajustado al {target}% vía PowerShell"
-        except Exception as e:
-            log.debug(f"[MediaController] Fallback PowerShell falló: {e}")
-
-        return False, f"No se pudo ajustar el volumen maestro al {target}%"
-
-    def get_volume_percent(self) -> int:
-        """Lee el porcentaje actual del volumen maestro del sistema (0 a 100)."""
-        ep = self._get_pycaw_endpoint()
-        if ep is not None:
-            try:
-                scalar = ep.GetMasterVolumeLevelScalar()
-                return int(round(scalar * 100))
-            except Exception as e:
-                log.debug(f"[MediaController] Error leyendo volumen con pycaw: {e}")
-        return 50
+        return self._report(get_host().set_volume(target), f"Volumen maestro ajustado al {target}%")
 
     def clean_media_query(self, query: str) -> str:
         """Método de instancia delegado a clean_media_query."""
