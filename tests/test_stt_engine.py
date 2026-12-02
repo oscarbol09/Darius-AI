@@ -47,7 +47,10 @@ def test_stt_google_backend_success():
     fake_sr.Microphone = MagicMock(return_value=mock_mic)  # type: ignore[attr-defined]
 
     stt = STTEngine(backend="google")
-    with patch.dict("sys.modules", {"speech_recognition": fake_sr}):
+    with (
+        patch.dict("sys.modules", {"speech_recognition": fake_sr}),
+        patch("src.darius_ai.audio.stt_engine.SoundDeviceMicrophone", fake_sr.Microphone),
+    ):
         result = stt.listen(timeout=2.0)
 
     assert result == "darius que hora es"
@@ -87,5 +90,8 @@ def test_stt_google_backend_handles_errors_gracefully(exc_name: str):
     fake_sr.Microphone = MagicMock(return_value=mock_mic)  # type: ignore[attr-defined]
 
     stt = STTEngine(backend="google")
-    with patch.dict("sys.modules", {"speech_recognition": fake_sr}):
+    with (
+        patch.dict("sys.modules", {"speech_recognition": fake_sr}),
+        patch("src.darius_ai.audio.stt_engine.SoundDeviceMicrophone", fake_sr.Microphone),
+    ):
         assert stt.listen(timeout=1.0) is None

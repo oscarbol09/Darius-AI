@@ -50,6 +50,7 @@ except ImportError:
 from dotenv import load_dotenv
 
 from src.darius_ai.audio.acoustic_trigger import AcousticDoubleClapDetector, auto_select_best_mic
+from src.darius_ai.audio.portaudio_io import AudioUnavailableError, InputStream, SoundDeviceMicrophone
 from src.darius_ai.audio.tts_worker import TTSWorker
 from src.darius_ai.audio.voice_filter import (
     LISTEN_MODE_AUTO,
@@ -118,6 +119,8 @@ MIC_ENERGY_THRESHOLD = cfg.mic_energy_threshold
 MIC_PAUSE_THRESHOLD = cfg.mic_pause_threshold
 MIC_LISTEN_TIMEOUT = cfg.mic_listen_timeout
 MIC_PHRASE_LIMIT = cfg.mic_phrase_limit
+# Espera entre reintentos cuando no hay micrófono, para no saturar el log ni la CPU.
+_MIC_RETRY_SECONDS = 5.0
 APP_CACHE_HOURS = cfg.app_cache_hours
 SPEAKING_TAIL_SECS = cfg.speaking_tail_secs
 LISTEN_KEY = cfg.listen_key
@@ -194,7 +197,6 @@ def volume_mute():
 
 try:
     import pvporcupine  # noqa: F401 — availability check
-    import pyaudio  # noqa: F401 — availability check
 
     PORCUPINE_AVAILABLE = True
 except ImportError:
@@ -330,7 +332,7 @@ class DariusFinal(ctk.CTk):
         try:
             self._mic_device_index = auto_select_best_mic(cfg.acoustic_trigger_device)
             mic_kwargs = {"device_index": self._mic_device_index} if self._mic_device_index is not None else {}
-            with sr.Microphone(**mic_kwargs) as source:
+            with SoundDeviceMicrophone(**mic_kwargs) as source:
                 self.listener.adjust_for_ambient_noise(source, duration=0.8)
             # Clampear umbral para asegurar que el habla humana normal (RMS ~250-600) siempre sea detectada
             self.listener.energy_threshold = max(250, min(self.listener.energy_threshold, 600))
@@ -1195,7 +1197,7 @@ class DariusFinal(ctk.CTk):
                 self.after(0, self.animate_logic)
             mic_idx = getattr(self, "_mic_device_index", None)
             mic_kwargs = {"device_index": mic_idx} if isinstance(mic_idx, int) else {}
-            with sr.Microphone(**mic_kwargs) as source:
+            with SoundDeviceMicrophone(**mic_kwargs) as source:
                 audio = self.listener.listen(source, timeout=6.0, phrase_time_limit=12.0)
             self.is_listening = False
             self.set_status("PROCESANDO…", "#FFAA00")
@@ -1469,11 +1471,12 @@ class DariusFinal(ctk.CTk):
         self._audio_monitor_started = True
 
         def monitor():
-            import pyaudio
-
-            pa = pyaudio.PyAudio()
             try:
-                stream = pa.open(format=pyaudio.paInt16, channels=1, rate=16000, input=True, frames_per_buffer=512)
+                stream = InputStream(sample_rate=16000, frames_per_buffer=512)
+            except AudioUnavailableError as e:
+                log.warning(f"Monitor de audio no disponible: {e}")
+                return
+            try:
                 while self.running:
                     try:
                         data = stream.read(512, exception_on_overflow=False)
@@ -1484,12 +1487,8 @@ class DariusFinal(ctk.CTk):
                     except Exception:
                         self._current_audio_level = 0.0
                     time.sleep(0.02)
-                stream.stop_stream()
-                stream.close()
-            except Exception as e:
-                log.warning(f"Monitor de audio no disponible: {e}")
             finally:
-                pa.terminate()
+                stream.close()
 
         threading.Thread(target=monitor, daemon=True, name="audio-monitor").start()
 
@@ -1663,13 +1662,10 @@ class DariusFinal(ctk.CTk):
         import io
         import wave
 
-        import pyaudio
-
         rate, chunk, channels = 16000, 512, 1
-        pa = pyaudio.PyAudio()
         frames = []
         try:
-            stream = pa.open(format=pyaudio.paInt16, channels=channels, rate=rate, input=True, frames_per_buffer=chunk)
+            stream = InputStream(sample_rate=rate, channels=channels, frames_per_buffer=chunk)
             while KEYBOARD_AVAILABLE and keyboard.is_pressed(LISTEN_KEY) and self.running:
                 data = stream.read(chunk, exception_on_overflow=False)
                 frames.append(data)
@@ -1688,8 +1684,6 @@ class DariusFinal(ctk.CTk):
         finally:
             self._ptt_capturing = False
             self.is_listening = False
-            with contextlib.suppress(Exception):
-                pa.terminate()
         if not frames:
             self.set_status("LISTO", "gray")
             return
@@ -1723,7 +1717,6 @@ class DariusFinal(ctk.CTk):
         import struct
 
         import pvporcupine
-        import pyaudio
 
         access_key = os.getenv("PORCUPINE_ACCESS_KEY", "")
         if not access_key:
@@ -1731,25 +1724,16 @@ class DariusFinal(ctk.CTk):
             return
         try:
             porcupine = pvporcupine.create(access_key=access_key, keywords=["computer"])
-            pa = pyaudio.PyAudio()
-            stream = pa.open(
-                rate=porcupine.sample_rate,
-                channels=1,
-                format=pyaudio.paInt16,
-                input=True,
-                frames_per_buffer=porcupine.frame_length,
-            )
+            stream = InputStream(sample_rate=porcupine.sample_rate, frames_per_buffer=porcupine.frame_length)
             while self.running:
                 if self.is_muted or self.tts_worker.is_speaking.is_set():
                     time.sleep(0.05)
                     continue
-                pcm = stream.read(porcupine.frame_length, exception_on_overflow=False)
-                pcm = struct.unpack_from("h" * porcupine.frame_length, pcm)
+                raw = stream.read(porcupine.frame_length, exception_on_overflow=False)
+                pcm = struct.unpack_from("h" * porcupine.frame_length, raw)
                 if porcupine.process(pcm) >= 0:
                     self.listen_and_process()
-            stream.stop_stream()
             stream.close()
-            pa.terminate()
             porcupine.delete()
         except Exception as e:
             log.error(f"Porcupine error: {e}")
@@ -1767,9 +1751,10 @@ class DariusFinal(ctk.CTk):
     def listen_and_process(self):
         try:
             mic_kwargs = {"device_index": self._mic_device_index} if self._mic_device_index is not None else {}
-            with sr.Microphone(**mic_kwargs) as source:
+            with SoundDeviceMicrophone(**mic_kwargs) as source:
                 if self.tts_worker.is_speaking.is_set():
                     return
+                self._mic_unavailable_reported = False
                 self.set_status("ESCUCHANDO…", "#00fbff")
                 self.is_listening = True
                 self.after(0, self.animate_logic)
@@ -1788,11 +1773,22 @@ class DariusFinal(ctk.CTk):
         except sr.RequestError as e:
             log.error(f"STT error: {e}")
             self.talk("Error de conexión con el servicio de voz.")
+        except AudioUnavailableError as e:
+            self._report_microphone_unavailable(e)
         except Exception as e:
             log.error(f"listen_and_process error: {e}", exc_info=True)
         finally:
             self.is_listening = False
-            self.set_status("LISTO", "gray")
+            if not self.__dict__.get("_mic_unavailable_reported", False):
+                self.set_status("LISTO", "gray")
+
+    def _report_microphone_unavailable(self, error: Exception) -> None:
+        """Avisa una sola vez y espera antes de reintentar en lugar de saturar el log."""
+        if not self.__dict__.get("_mic_unavailable_reported", False):
+            self._mic_unavailable_reported = True
+            log.warning(f"Micrófono no disponible: {error}")
+            self.set_status("SIN MICRÓFONO", "#F43F5E")
+        time.sleep(_MIC_RETRY_SECONDS)
 
     def process_recognized_text(self, text: str):
         should_process, clean_text = should_process_command(
