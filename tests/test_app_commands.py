@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from src.darius_ai.gui.app import DariusFinal
+from src.darius_ai.host.base import ActionResult
 
 
 @pytest.fixture
@@ -108,13 +109,20 @@ def test_web_search_and_open_app_commands(app_stub):
         app_stub._cmd_abrir("abre bloc")
         assert "Abriendo Bloc de notas" in app_stub.talk.call_args[0][0]
 
+    fake_host = MagicMock()
+    fake_host.launch_app.return_value = ActionResult(True)
     with (
         patch("src.darius_ai.gui.app.wincmd_launch", return_value=None),
-        patch("src.darius_ai.gui.app.os.startfile", create=True) as mock_start,
+        patch("src.darius_ai.gui.app.get_host", return_value=fake_host),
     ):
         app_stub.find_app.return_value = "C:\\Fake\\app.exe"
         app_stub._open_app("fakeapp")
-        mock_start.assert_called_once_with("C:\\Fake\\app.exe")
+        fake_host.launch_app.assert_called_once_with("C:\\Fake\\app.exe")
+        assert "Abriendo fakeapp" in app_stub.talk.call_args[0][0]
+
+        fake_host.launch_app.return_value = ActionResult(False, "denied")
+        app_stub._open_app("fakeapp")
+        assert "no pude ejecutarlo" in app_stub.talk.call_args[0][0]
 
     with patch("src.darius_ai.gui.app.wincmd_launch", return_value=None):
         app_stub.find_app.return_value = ""
