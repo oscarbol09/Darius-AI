@@ -185,9 +185,16 @@ class TestInstalledApps:
 
 def test_declares_the_capabilities_it_implements():
     caps = WindowsBackend().capabilities
-    expected = {Capability.SINGLE_INSTANCE, Capability.LOCK_SCREEN, Capability.LAUNCH_APP, Capability.INSTALLED_APPS}
+    expected = {
+        Capability.SINGLE_INSTANCE,
+        Capability.LOCK_SCREEN,
+        Capability.LAUNCH_APP,
+        Capability.INSTALLED_APPS,
+        Capability.VOLUME,
+        Capability.MEDIA_KEYS,
+    }
     assert expected <= caps
-    assert Capability.VOLUME not in caps  # still handled by the legacy Windows modules
+    assert Capability.POWER not in caps  # still handled by the legacy Windows modules
 
 
 def test_registry_maps_win32():
