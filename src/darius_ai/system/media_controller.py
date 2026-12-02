@@ -23,6 +23,7 @@ log = logging.getLogger("DARIUS.MediaController")
 # Un paso de volumen hablado equivale a una pulsación de tecla de volumen (2 %).
 _PERCENT_PER_STEP = 2
 
+
 def clean_media_query(query: str) -> str:
     """
     Limpia y extrae el título de la canción, álbum o artista de una orden de voz.
