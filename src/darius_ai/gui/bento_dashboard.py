@@ -33,6 +33,7 @@ from src.darius_ai.gui.cyber_core_visualizer import (
     CORE_EMERALD,
     CyberCoreVisualizer,
 )
+from src.darius_ai.host.paths import system_disk_root
 
 if TYPE_CHECKING:
     pass
@@ -773,7 +774,7 @@ class BentoDashboardView(ctk.CTkScrollableFrame):
 
         cpu = psutil.cpu_percent(interval=None)
         ram = psutil.virtual_memory()
-        disk = psutil.disk_usage("C:\\") if hasattr(psutil, "disk_usage") else None
+        disk = psutil.disk_usage(system_disk_root()) if hasattr(psutil, "disk_usage") else None
 
         # Net I/O diferencial (Throughput real en KB/s)
         net_io = psutil.net_io_counters() if hasattr(psutil, "net_io_counters") else None

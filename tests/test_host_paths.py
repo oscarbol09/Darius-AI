@@ -1,5 +1,6 @@
 """Per-OS location of the mutable user data directory."""
 
+import os
 import sys
 from pathlib import Path
 
@@ -33,3 +34,17 @@ def test_never_returns_a_relative_path():
 def test_app_name_is_stable():
     # Changing it would orphan every existing user's config and caches.
     assert paths.APP_NAME == "DariusAI"
+
+
+def test_system_disk_root_is_the_windows_system_drive(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setenv("SYSTEMDRIVE", "D:")
+    assert paths.system_disk_root() == "D:\\"
+    monkeypatch.delenv("SYSTEMDRIVE")
+    assert paths.system_disk_root() == "C:\\"
+
+
+@pytest.mark.parametrize("platform", ["linux", "darwin"])
+def test_system_disk_root_is_the_filesystem_root_elsewhere(monkeypatch, platform):
+    monkeypatch.setattr(sys, "platform", platform)
+    assert paths.system_disk_root() == os.path.abspath(os.sep)
