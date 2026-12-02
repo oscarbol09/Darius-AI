@@ -9,6 +9,7 @@ import json
 import os
 import platform
 import sys
+import types
 
 import pytest
 
@@ -17,6 +18,34 @@ import pytest
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
+
+
+def _stub_sounddevice_if_portaudio_is_missing() -> None:
+    """Let audio tests run on machines without the PortAudio system library.
+
+    Headless containers and fresh Linux installs lack libportaudio2, and
+    sounddevice then fails at import time. The tests only patch playback, so a
+    no-op module is enough. CI installs the real library and never takes this path.
+    """
+    try:
+        import sounddevice  # noqa: F401
+    except OSError:
+        stub = types.ModuleType("sounddevice")
+        stub.play = lambda *a, **k: None
+        stub.stop = lambda *a, **k: None
+        stub.wait = lambda *a, **k: None
+        stub.query_devices = lambda *a, **k: []
+        stub.default = types.SimpleNamespace(device=(None, None))
+
+        def _no_stream(*a, **k):
+            raise OSError("PortAudio is not available in this environment")
+
+        stub.InputStream = _no_stream
+        stub.OutputStream = _no_stream
+        sys.modules["sounddevice"] = stub
+
+
+_stub_sounddevice_if_portaudio_is_missing()
 
 
 def pytest_configure(config):
