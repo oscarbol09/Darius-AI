@@ -356,7 +356,7 @@ class AgentPlannerEngine:
                 return True, f"Entrada añadida a la nota diaria: {path.name}"
 
             elif t == "open_app":
-                from src.darius_ai.system.windows_commands import resolve_and_launch
+                from src.darius_ai.system.os_commands import resolve_and_launch
 
                 app_name = p.get("app_name", "")
                 desc = resolve_and_launch(app_name)
@@ -380,7 +380,7 @@ class AgentPlannerEngine:
                     return True, "Clic ejecutado."
 
             elif t == "windows_action":
-                from src.darius_ai.system.windows_commands import resolve_action, run_action
+                from src.darius_ai.system.os_commands import resolve_action, run_action
 
                 cmd = p.get("command", "")
                 entry = resolve_action(cmd)

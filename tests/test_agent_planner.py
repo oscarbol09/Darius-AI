@@ -117,7 +117,7 @@ def test_planner_execute_step_unknown_tool():
 def test_planner_execute_step_open_app():
     """Valida la ejecución del paso open_app."""
     planner = AgentPlannerEngine()
-    with patch("src.darius_ai.system.windows_commands.resolve_and_launch", return_value="Notepad") as mock_launch:
+    with patch("src.darius_ai.system.os_commands.resolve_and_launch", return_value="Notepad") as mock_launch:
         ok, out = planner.execute_step(tool="open_app", params={"app_name": "bloc de notas"})
         assert ok is True
         assert "Notepad" in out
@@ -372,8 +372,8 @@ def test_planner_execute_step_extended_routes(tmp_path):
     planner = AgentPlannerEngine()
 
     with (
-        patch("src.darius_ai.system.windows_commands.resolve_action", side_effect=[{"action": {}}, None]),
-        patch("src.darius_ai.system.windows_commands.run_action", return_value=(True, "")),
+        patch("src.darius_ai.system.os_commands.resolve_action", side_effect=[{"action": {}}, None]),
+        patch("src.darius_ai.system.os_commands.run_action", return_value=(True, "")),
     ):
         ok, out = planner.execute_step("windows_action", {"command": "ip"})
         assert ok is True and "completada" in out

@@ -66,13 +66,13 @@ from src.darius_ai.gui.cyber_sidebar import DEFAULT_SIDEBAR_WIDTH, CyberSidebar
 from src.darius_ai.gui.cyber_top_bar import CyberTopBar
 from src.darius_ai.gui.floating_voice_capsule import FloatingVoiceCapsule
 from src.darius_ai.host.registry import get_host
-from src.darius_ai.system.windows_commands import (
+from src.darius_ai.system.os_commands import (
     resolve_action as wincmd_resolve_action,
 )
-from src.darius_ai.system.windows_commands import (
+from src.darius_ai.system.os_commands import (
     resolve_and_launch as wincmd_launch,
 )
-from src.darius_ai.system.windows_commands import (
+from src.darius_ai.system.os_commands import (
     run_action as wincmd_run_action,
 )
 from src.darius_ai.system.workspace_manager import (
