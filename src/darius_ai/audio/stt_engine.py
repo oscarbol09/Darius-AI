@@ -24,6 +24,8 @@ Dependencias opcionales:
 import logging
 import queue
 
+from src.darius_ai.audio.portaudio_io import SoundDeviceMicrophone
+
 log = logging.getLogger("DARIUS.STT")
 
 
@@ -71,7 +73,7 @@ class STTEngine:
 
         r = sr.Recognizer()
         try:
-            with sr.Microphone() as source:
+            with SoundDeviceMicrophone() as source:
                 r.adjust_for_ambient_noise(source, duration=0.5)
                 audio = r.listen(source, timeout=timeout, phrase_time_limit=10)
             return r.recognize_google(audio, language=self.language)

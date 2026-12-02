@@ -21,6 +21,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from src.darius_ai.audio.portaudio_io import InputStream, OutputStream
 from src.darius_ai.core.config_loader import cfg
 
 log = logging.getLogger("DARIUS.GeminiLive")
@@ -405,21 +406,11 @@ class GeminiLiveEngine:
 
     def _audio_capture_loop(self) -> None:
         """Captura audio del micrófono en tiempo real (PCM 16kHz) y lo transmite a Gemini Live."""
+        stream: InputStream | None = None
         try:
-            import pyaudio
-        except ImportError:
-            log.warning("[GeminiLive] PyAudio no está disponible para captura en vivo.")
-            return
-
-        pa: pyaudio.PyAudio | None = None
-        stream = None
-        try:
-            pa = pyaudio.PyAudio()
-            stream = pa.open(
-                format=pyaudio.paInt16,
+            stream = InputStream(
+                sample_rate=self.audio_config.sample_rate_in,
                 channels=self.audio_config.channels,
-                rate=self.audio_config.sample_rate_in,
-                input=True,
                 frames_per_buffer=self.audio_config.chunk_size,
             )
             log.info("[GeminiLive] Flujo de captura de micrófono iniciado (PCM 16kHz).")
@@ -432,34 +423,21 @@ class GeminiLiveEngine:
                     log.debug(f"[GeminiLive] Error leyendo chunk de micrófono: {read_err}")
                     time.sleep(0.02)
         except Exception as exc:
-            log.warning(f"[GeminiLive] No se pudo inicializar captura de audio con PyAudio: {exc}")
+            log.warning(f"[GeminiLive] No se pudo inicializar captura de audio: {exc}")
         finally:
             if stream is not None:
                 with contextlib.suppress(Exception):
                     stream.stop_stream()
                     stream.close()
-            if pa is not None:
-                with contextlib.suppress(Exception):
-                    pa.terminate()
             log.debug("[GeminiLive] Flujo de captura de micrófono cerrado.")
 
     def _audio_playback_loop(self) -> None:
         """Reproduce en tiempo real los chunks de audio entrantes (PCM 24kHz) emitidos por Gemini Live."""
+        stream: OutputStream | None = None
         try:
-            import pyaudio
-        except ImportError:
-            log.warning("[GeminiLive] PyAudio no está disponible para reproducción en vivo.")
-            return
-
-        pa: pyaudio.PyAudio | None = None
-        stream = None
-        try:
-            pa = pyaudio.PyAudio()
-            stream = pa.open(
-                format=pyaudio.paInt16,
+            stream = OutputStream(
+                sample_rate=self.audio_config.sample_rate_out,
                 channels=self.audio_config.channels,
-                rate=self.audio_config.sample_rate_out,
-                output=True,
                 frames_per_buffer=self.audio_config.chunk_size,
             )
             log.info("[GeminiLive] Flujo de reproducción de altavoz iniciado (PCM 24kHz).")
@@ -476,15 +454,12 @@ class GeminiLiveEngine:
                 else:
                     time.sleep(0.01)
         except Exception as exc:
-            log.warning(f"[GeminiLive] No se pudo inicializar reproducción de audio con PyAudio: {exc}")
+            log.warning(f"[GeminiLive] No se pudo inicializar reproducción de audio: {exc}")
         finally:
             if stream is not None:
                 with contextlib.suppress(Exception):
                     stream.stop_stream()
                     stream.close()
-            if pa is not None:
-                with contextlib.suppress(Exception):
-                    pa.terminate()
             log.debug("[GeminiLive] Flujo de reproducción cerrado.")
 
     def format_vocal_status(self) -> str:

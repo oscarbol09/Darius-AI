@@ -121,7 +121,10 @@ def test_edge_tts_and_stt_bilingual_defaults():
 
     stt_en = STTEngine(backend="google", language="en")
     assert stt_en.language == "en-US"
-    with patch.dict("sys.modules", {"speech_recognition": fake_sr}):
+    with (
+        patch.dict("sys.modules", {"speech_recognition": fake_sr}),
+        patch("src.darius_ai.audio.stt_engine.SoundDeviceMicrophone", fake_sr.Microphone),
+    ):
         assert stt_en.listen(timeout=1.0) == "darius what time is it"
     mock_rec.recognize_google.assert_called_once_with(b"audio-en", language="en-US")
 
