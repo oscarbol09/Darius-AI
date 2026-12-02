@@ -23,18 +23,20 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from src.darius_ai.host.paths import user_data_dir
+
 log = logging.getLogger("DARIUS.Config")
 
 
 def get_user_data_dir() -> Path:
     """
     Retorna el directorio para almacenar datos mutables del usuario.
-    Si se ejecuta empaquetado (sys.frozen), usa %APPDATA%/DariusAI.
+    Si se ejecuta empaquetado (sys.frozen), usa el directorio de datos del sistema
+    (%APPDATA%/DariusAI, ~/Library/Application Support/DariusAI o $XDG_DATA_HOME/DariusAI).
     Si se ejecuta desde el código fuente, usa .darius_data en la raíz del proyecto.
     """
     if getattr(sys, "frozen", False):
-        appdata = os.getenv("APPDATA") or os.path.expanduser("~")
-        data_dir = Path(appdata) / "DariusAI"
+        data_dir = user_data_dir()
     else:
         project_root = Path(__file__).resolve().parents[3]
         data_dir = project_root / ".darius_data"
