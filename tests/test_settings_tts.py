@@ -61,10 +61,14 @@ def test_save_tts_config(tmp_path: Path, monkeypatch):
 
 
 def test_frozen_user_data_dir(monkeypatch, tmp_path: Path):
-    """Verifica que en modo frozen se use %APPDATA%."""
+    """Empaquetado, los datos van al directorio por-OS del host (no a la raíz del proyecto).
+
+    La ubicación concreta de cada sistema se prueba en test_host_paths.py.
+    """
+    target = tmp_path / "DariusAI"
     monkeypatch.setattr("sys.frozen", True, raising=False)
-    monkeypatch.setenv("APPDATA", str(tmp_path))
+    monkeypatch.setattr("src.darius_ai.core.config_loader.user_data_dir", lambda: target)
 
     data_dir = get_user_data_dir()
-    assert data_dir == tmp_path / "DariusAI"
+    assert data_dir == target
     assert data_dir.exists()
