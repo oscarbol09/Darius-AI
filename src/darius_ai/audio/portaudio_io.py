@@ -31,7 +31,7 @@ class AudioUnavailableError(RuntimeError):
 def _sounddevice() -> Any:
     try:
         import sounddevice
-    except (ImportError, OSError) as exc:  # OSError: PortAudio shared library missing
+    except Exception as exc:  # also PortAudioError: no audio server
         raise AudioUnavailableError(_INSTALL_HINT) from exc
     return sounddevice
 
