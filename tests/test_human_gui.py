@@ -51,6 +51,7 @@ class TestBezierTrajectories:
 class TestFailsafeSystem:
     """Valida la activación del interruptor de pánico (Failsafe)."""
 
+    @pytest.mark.windows  # sin user32 el failsafe de esquina está desactivado hasta portar la automatización
     def test_failsafe_at_screen_corner(self):
         automator = HumanGUIAutomator()
         with (

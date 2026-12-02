@@ -9,6 +9,8 @@ from contextlib import ExitStack
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from src.darius_ai.system import windows_commands as wc
 
 
@@ -222,6 +224,7 @@ async def _async_noop():
     return None
 
 
+@pytest.mark.windows  # usa subprocess.CREATE_NEW_CONSOLE, que solo existe en Windows
 def test_run_action_shell_paths_and_launch_variants(tmp_path):
     with (
         patch("subprocess.Popen") as m_popen,
