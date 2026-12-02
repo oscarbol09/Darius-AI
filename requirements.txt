@@ -19,7 +19,6 @@ Pillow>=10.0.0
 
 # -- Motores de Voz y Audio (STT / TTS) ----------------------------------------
 SpeechRecognition>=3.10.0
-PyAudio>=0.2.14
 edge-tts>=6.1.0
 sounddevice>=0.5.0
 soundfile>=0.12.1
