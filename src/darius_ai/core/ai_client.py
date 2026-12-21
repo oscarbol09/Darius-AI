@@ -911,14 +911,15 @@ def get_ai_response(
     image_b64: str | None = None,
     *,
     enable_tools: bool = True,
+    allow_witty_fastpath: bool = False,
 ) -> tuple[str, str]:
     """
     Ejecuta la consulta con el proveedor activo en BYOK con personalidad Darius.
-    Si el prompt es ingenioso o cómico, el motor local de réplicas ingeniosas responde de inmediato.
+    Solo el chat interactivo puede solicitar una réplica local para un mensaje breve.
     """
     from src.darius_ai.core.darius_persona import DariusPersona
 
-    if enable_tools:
+    if allow_witty_fastpath and enable_tools and image_b64 is None and len(prompt) < 120:
         witty_retort = DariusPersona.get_witty_retort(prompt, fallback=False)
         if witty_retort:
             return witty_retort, "Darius Wit Engine"
