@@ -184,6 +184,14 @@ def test_format_output_for_tts_and_ask_gemini(app_stub):
         assert "Ocurrió un error" in app_stub.talk.call_args[0][0]
 
 
+def test_only_interactive_chat_opts_in_to_local_banter(app_stub: DariusFinal) -> None:
+    with patch("src.darius_ai.gui.app.get_ai_response", return_value=("OK", "Gemini")) as respond:
+        app_stub.ask_gemini("thanks")
+        assert respond.call_args.kwargs["allow_witty_fastpath"] is True
+        app_stub.ask_gemini("summary with thanks", enable_tools=False)
+        assert respond.call_args.kwargs["allow_witty_fastpath"] is False
+
+
 def test_play_on_youtube_and_ver_monitores(app_stub):
     mock_resp = MagicMock()
     mock_resp.read.return_value = b'{"videoId":"dQw4w9WgXcQ"}'

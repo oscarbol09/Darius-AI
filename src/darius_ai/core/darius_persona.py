@@ -203,7 +203,10 @@ class DariusPersona:
     WITTY_PATTERNS: ClassVar[list[tuple[re.Pattern[str], list[str]]]] = [
         # Jokes / Humor (Spanish)
         (
-            re.compile(r"\b(chiste|chistes|broma|bromas|hazme re[ií]r|algo gracioso)\b", re.IGNORECASE),
+            re.compile(
+                r"\b((?:(?:cu[eé]ntame|dime) un |tienes alg[uú]n )?chistes?|bromas?|hazme re[ií]r|algo gracioso)\b",
+                re.IGNORECASE,
+            ),
             [
                 "Un chiste, {user_name}? Me temo que mi sentido del humor opera cerca del cero absoluto. "
                 "Aunque si insiste: dos paquetes de datos entran a un bar y uno dice: "
@@ -302,7 +305,8 @@ class DariusPersona:
         # Compliments / Gratitude (Spanish)
         (
             re.compile(
-                r"\b(el mejor|buen trabajo|bien hecho|excelente|gracias|te quiero|incre[ií]ble|genial)\b",
+                r"\b((?:eres )?el mejor|buen trabajo|bien hecho|excelente|(?:muchas )?gracias|"
+                r"te quiero|incre[ií]ble|genial)\b",
                 re.IGNORECASE,
             ),
             [
@@ -315,7 +319,8 @@ class DariusPersona:
         # Compliments / Gratitude (English)
         (
             re.compile(
-                r"\b(the best|good job|well done|excellent|thank you|thanks|amazing|awesome|great work)\b",
+                r"\b((?:you are |you're )?the best|good job|well done|excellent|thank you|thanks|"
+                r"amazing|awesome|great work)\b",
                 re.IGNORECASE,
             ),
             [
@@ -510,8 +515,16 @@ class DariusPersona:
     def _instance_get_witty_retort(self, query: str, fallback: bool = True) -> str | None:
         """Returns a dry, witty retort for everyday inquiries or banter."""
         cleaned_query = query.strip()
+        if not fallback:
+            # In chat, the entire utterance must be banter. A quoted keyword
+            # inside a technical request is not a reason to skip the provider.
+            cleaned_query = cleaned_query.strip("¿¡?!.,…").strip()
+            cleaned_query = re.sub(
+                r"^(?:please|por favor)[, ]+|[, ]+(?:please|por favor)$", "", cleaned_query, flags=re.IGNORECASE
+            )
         for pattern, responses in self.WITTY_PATTERNS:
-            if pattern.search(cleaned_query):
+            match = pattern.search(cleaned_query) if fallback else pattern.fullmatch(cleaned_query)
+            if match:
                 chosen = secrets.choice(responses)
                 return chosen.format(user_name=self.user_name, assistant_name=self.assistant_name)
 

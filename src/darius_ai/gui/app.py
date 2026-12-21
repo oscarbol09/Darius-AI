@@ -2636,7 +2636,9 @@ class DariusFinal(ctk.CTk):
 
         try:
             try:
-                answer_text, provider = get_ai_response(prompt, history_snapshot, enable_tools=enable_tools)
+                answer_text, provider = get_ai_response(
+                    prompt, history_snapshot, enable_tools=enable_tools, allow_witty_fastpath=enable_tools
+                )
             except TypeError:
                 answer_text, provider = get_ai_response(prompt, history_snapshot)
             if answer_text and answer_text.strip():
