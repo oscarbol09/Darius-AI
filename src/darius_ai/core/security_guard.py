@@ -233,7 +233,15 @@ _CREDENTIAL_RULES: list[tuple[str, re.Pattern[str]]] = [
         "private_key",
         re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"),
     ),
-    ("elevenlabs_key", re.compile(r"\b[a-f0-9]{32}\b")),
+    (
+        "elevenlabs_key",
+        re.compile(
+            r"(?:\bsk_[a-f0-9]{32}\b"
+            r"|(?:xi-api-key|elevenlabs(?:[_ -]?api)?[_ -]?key|api[_ -]?key)"
+            r"[\"']?\s*[:=]\s*[\"']?([a-f0-9]{32})\b)",
+            re.IGNORECASE,
+        ),
+    ),
 ]
 
 
@@ -252,6 +260,16 @@ class CredentialStripper:
         for label, pattern in cls.patterns:
             if label == "url_credentials":
                 result = pattern.sub(r"\1[REDACTED:credentials]@", result)
+            elif label == "elevenlabs_key":
+
+                def _redact_elevenlabs(match: re.Match[str]) -> str:
+                    if match.group(1):
+                        start = match.start(1) - match.start(0)
+                        end = match.end(1) - match.start(0)
+                        return match.group(0)[:start] + "[REDACTED:elevenlabs_key]" + match.group(0)[end:]
+                    return "[REDACTED:elevenlabs_key]"
+
+                result = pattern.sub(_redact_elevenlabs, result)
             else:
                 result = pattern.sub(f"[REDACTED:{label}]", result)
         return result
