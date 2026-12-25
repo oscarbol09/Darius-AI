@@ -320,6 +320,49 @@ def test_credential_stripper_byok_providers():
     assert "[REDACTED:elevenlabs_key]" in stripper.strip(t_el)
 
 
+def test_credential_stripper_elevenlabs_requires_context():
+    """Bare 32-hex (MD5 etc.) stays intact; contextual keys are redacted."""
+    stripper = CredentialStripper()
+    md5 = "d41d8cd98f00b204e9800998ecf8427e"
+    for text in (
+        f"MD5 checksum: {md5}",
+        f"hash {md5} verified",
+        f"build {md5} done",
+    ):
+        assert stripper.has_credentials(text) is False
+        assert stripper.strip(text) == text
+
+    key = "1234567890abcdef1234567890abcdef"
+    for text, label in (
+        (f'{{"xi-api-key": "{key}"}}', "xi-api-key"),
+        (f"ELEVENLABS_API_KEY={key}", "ELEVENLABS_API_KEY"),
+        (f"api_key: {key}", "api_key"),
+        (f'"api_key": "{key}"', "api_key"),
+        (f"ElevenLabs API Key: {key}", "ElevenLabs API Key"),
+    ):
+        assert stripper.has_credentials(text) is True
+        stripped = stripper.strip(text)
+        assert key not in stripped
+        assert "[REDACTED:elevenlabs_key]" in stripped
+        assert label in stripped
+
+    # sk_ prefixed token is redacted whole.
+    prefixed = f"token sk_{key} end"
+    assert stripper.has_credentials(prefixed) is True
+    assert key not in stripper.strip(prefixed)
+    assert "[REDACTED:elevenlabs_key]" in stripper.strip(prefixed)
+
+    # MD5 and a contextual key in one string: only the key is replaced.
+    mixed = f"MD5 {md5} api_key: {key}"
+    stripped = stripper.strip(mixed)
+    assert md5 in stripped
+    assert key not in stripped
+
+    # 31/33-hex in context are not partially redacted.
+    for text in (f"api_key: {'a' * 31}", f"api_key: {'a' * 33}"):
+        assert stripper.strip(text) == text
+
+
 def test_credential_stripper_clean_text():
     stripper = CredentialStripper()
     clean = "This is a regular query about Python programming and unit testing."
